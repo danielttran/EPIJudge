@@ -68,6 +68,14 @@ cache resolved the environment issue. A content-audit attempt made before those
 dependencies were available was retained as failed evidence and rerun after
 installation. These initialization failures are not counted as passing checks.
 
+The first pushed commit's guidance workflow (`48695866649`) built successfully
+and passed all 262 frontend tests, then failed installing Chromium: GitHub's
+`ubuntu-latest` had advanced to Ubuntu 26.04, unsupported by the pinned Playwright
+1.57 browser/dependency bundle. The four Linux browser jobs now explicitly use
+Ubuntu 24.04, which that installed bundle supports. Algorithm jobs retain their
+existing runner selection. Final CI must pass on the follow-up commit; this
+superseded installation failure is not reported as a test pass.
+
 ## Limits
 
 Finite statistical tests cannot prove arbitrary random-generator correctness.

@@ -4,21 +4,22 @@ on:
   pull_request:
 jobs:
   guidance:
-    runs-on: ubuntu-latest
+    # Keep the OS compatible with the pinned Playwright browser/dependency bundle.
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: '24'
+          node-version: "24"
           cache: npm
           cache-dependency-path: epijudge.client/package-lock.json
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: '10.0.x'
+          dotnet-version: "10.0.x"
       - uses: actions/setup-python@v5
         with:
-          python-version: '3.14'
+          python-version: "3.14"
       - run: python scripts/guidance/build_catalog.py --check
       - run: npm ci --prefix epijudge.client
       - run: npm --prefix epijudge.client run test:coverage
