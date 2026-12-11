@@ -27,8 +27,56 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
+it.each(['headers', 'body'])(
+  'times out stalled %s, recovers, and ignores the late answer',
+  async (stage) => {
+    vi.useFakeTimers();
+    let finishFetch!: (response: Response) => void;
+    let finishBody!: (body: unknown) => void;
+    if (stage === 'headers') {
+      fetchMock.mockImplementationOnce(
+        () =>
+          new Promise<Response>((resolve) => {
+            finishFetch = resolve;
+          }),
+      );
+    } else {
+      const pending = response({});
+      vi.spyOn(pending, 'json').mockImplementation(
+        () =>
+          new Promise((resolve) => {
+            finishBody = resolve;
+          }),
+      );
+      fetchMock.mockResolvedValueOnce(pending);
+    }
+    const fresh = answer('count_bits', 'Recovered algorithm');
+    fetchMock.mockResolvedValueOnce(response(fresh));
+    render(<SolutionPanel problemId="count_bits" title="Count Bits" language="csharp" />);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(20000);
+    });
+    expect(screen.getByRole('alert').textContent).toContain('took too long');
+    expect((fetchMock.mock.calls[0][1].signal as AbortSignal).aborted).toBe(true);
+    expect(screen.queryByLabelText('C# reference solution code')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Retry solution' }));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(screen.getByLabelText('C# reference solution code').textContent).toBe(fresh.code);
+    await act(async () => {
+      if (stage === 'headers')
+        finishFetch(response(answer('count_bits', 'Late obsolete algorithm')));
+      else finishBody(answer('count_bits', 'Late obsolete algorithm'));
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(screen.getByLabelText('C# reference solution code').textContent).toBe(fresh.code);
+    expect(vi.getTimerCount()).toBe(0);
+  },
+);
 it('loads only the selected local endpoint and renders selectable code, approach, complexity and attribution', async () => {
   fetchMock.mockResolvedValue(response(answer('count_bits')));
   render(<SolutionPanel problemId="count_bits" title="Count Bits" language="csharp" />);

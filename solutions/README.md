@@ -1,8 +1,8 @@
 # Local solutions
 
-The three runnable collections contain 218 EPI, 75 Blind 75 and 41 independently
-authored Interview Cake tasks: 334 questions. Each has C#, JavaScript, Python,
-C++ and Java solutions, for 1,670 explicit question/language entries. Stable IDs
+The four runnable collections contain 218 EPI, 75 Blind 75, 41 independently
+authored Interview Cake tasks and 131 CtCI tasks: 465 questions. Each has C#, JavaScript, Python,
+C++ and Java solutions, for 2,325 explicit question/language entries. Stable IDs
 preserve each contract. EPI Two Sum permits element reuse and returns a boolean;
 Blind 75 Two Sum returns distinct indices. Interview Cake's Balanced Binary Tree
 checks the global spread of leaf depths, unlike the Blind 75 height-balance task.

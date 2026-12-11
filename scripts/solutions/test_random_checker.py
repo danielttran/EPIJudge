@@ -7,6 +7,8 @@ import itertools
 import random
 import sys
 import unittest
+from collections import Counter
+from fractions import Fraction
 from pathlib import Path
 from unittest.mock import patch
 
@@ -35,6 +37,67 @@ class DirectExecutor:
 
 
 class RandomCheckerTests(unittest.TestCase):
+    def test_sparse_collision_moments_match_exhaustive_independent_draws(self):
+        for domain in (2, 3, 4):
+            counts = [
+                sum(count * (count - 1) // 2 for count in Counter(sample).values())
+                for sample in itertools.product(range(domain), repeat=4)
+            ]
+            mean = Fraction(sum(counts), len(counts))
+            variance = sum((Fraction(count) - mean) ** 2 for count in counts) / len(
+                counts
+            )
+            self.assertEqual(mean, Fraction(6, domain))
+            self.assertEqual(variance, Fraction(6 * (domain - 1), domain**2))
+
+    def test_reproduced_five_false_rejections_of_full_range_are_corrected(self):
+        rng = random.Random(4)
+        for _ in range(5):
+            offsets = [rng.getrandbits(32) for _ in range(100000)]
+            self.assertFalse(solution._check_birthday_spacings(offsets, 2**32))
+            self.assertTrue(solution._samples_are_uniform(offsets, 0, 2**32 - 1))
+
+    def test_sparse_ranges_reject_constant_cycles_and_restricted_subranges(self):
+        domain = 2**32
+        rng = random.Random(57193)
+        bad_sequences = [
+            [0] * 100000,
+            [index % 8 for index in range(100000)],
+            list(range(100000)),
+            [8 * rng.randrange(domain // 8) for _ in range(100000)],
+            [rng.randrange(domain // 2) for _ in range(100000)],
+        ]
+        for offsets in bad_sequences:
+            with self.subTest(prefix=offsets[:3]):
+                self.assertFalse(solution._samples_are_uniform(offsets, 0, domain - 1))
+
+    def test_sparse_odd_range_keeps_exact_bins_and_rejects_tail_concentration(self):
+        domain = 100003
+        rng = random.Random(2821)
+        offsets = [rng.randrange(domain) for _ in range(100000)]
+        self.assertTrue(solution._samples_are_uniform(offsets, 0, domain - 1))
+        self.assertFalse(
+            solution._samples_are_uniform([domain - 1] * 100000, 0, domain - 1)
+        )
+
+    def test_sparse_wrong_sampler_still_uses_all_samples_and_five_attempts(self):
+        calls = 0
+
+        def incorrect(_lower, _upper):
+            nonlocal calls
+            value = calls
+            calls += 1
+            return value
+
+        executor = DirectExecutor()
+        with (
+            patch.object(solution, "uniform_random", new=incorrect),
+            self.assertRaises(TestFailure),
+        ):
+            solution.uniform_random_wrapper(executor, 0, 2**32 - 1)
+        self.assertEqual(calls, 500000)
+        self.assertEqual(executor.calls, 5)
+
     def test_exhaustive_window_counts_match_rebuilding_every_original_window(self):
         comparisons = 0
         for length in range(9):

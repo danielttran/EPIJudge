@@ -1,5 +1,6 @@
-"""Original fair-bit sampler and equivalent linear-time statistical wrapper."""
+"""Fair-bit sampler with dense-window and sparse-range statistical checks."""
 
+import collections
 import math
 import random
 
@@ -66,6 +67,44 @@ def _check_birthday_spacings(sequence, outcomes):
     return 0.4 * window_count <= _count_repeated_windows(sequence, width)
 
 
+def _check_sparse_uniformity(offsets, outcomes):
+    # For m independent uniform draws, let C count equal unordered pairs.
+    # E[C] = choose(m, 2)/n and Var(C) = choose(m, 2)*(n-1)/n**2:
+    # even pair indicators sharing one draw have zero covariance. Chebyshev's
+    # inequality gives this exact 1% bound, without a normal/Poisson approximation.
+    # Integer arithmetic avoids rounding at the full signed-32-bit range.
+    frequencies = collections.Counter(offsets)
+    collisions = sum(count * (count - 1) // 2 for count in frequencies.values())
+    pairs = len(offsets) * (len(offsets) - 1) // 2
+    if (collisions * outcomes - pairs) ** 2 > 100 * pairs * (outcomes - 1):
+        return False
+
+    # Condition on the largest prefix divisible by eight, then project onto
+    # residues. Every bin has exactly the same number of possible values, even
+    # for odd interval lengths. This retains marginal/pair/triple checks where
+    # testing the enormous original alphabet has too little data per outcome.
+    bins = min(8, outcomes)
+    complete_prefix = outcomes - outcomes % bins
+    retained = [offset for offset in offsets if offset < complete_prefix]
+    if len(retained) < len(offsets) // 2:
+        return False
+    # Both projections are exactly uniform after conditioning. Residues expose
+    # short deterministic cycles; equal-width regions expose a sampler that
+    # returns random values from only one part of the requested interval.
+    region_width = complete_prefix // bins
+    for projected in (
+        [offset % bins for offset in retained],
+        [offset // region_width for offset in retained],
+    ):
+        if not (
+            check_frequencies(projected, bins, 0.01)
+            and check_pairs_frequencies(projected, bins, 0.01)
+            and check_triples_frequencies(projected, bins, 0.01)
+        ):
+            return False
+    return True
+
+
 def _samples_are_uniform(samples, lower_bound, upper_bound):
     outcomes = upper_bound - lower_bound + 1
     offsets = []
@@ -76,11 +115,20 @@ def _samples_are_uniform(samples, lower_bound, upper_bound):
         if not 0 <= offset < outcomes:
             return False
         offsets.append(offset)
+    width = math.ceil(math.sqrt(math.log(2) * 2.0 * outcomes))
+    # Overlapping windows are strongly correlated. A 100,000-draw test over
+    # 2**32 values has only one disjoint birthday window, so the old 40% window
+    # threshold can reject five independent, correct samples in succession.
+    spacing_check = (
+        _check_birthday_spacings
+        if len(offsets) // width >= 1000
+        else _check_sparse_uniformity
+    )
     return (
         check_frequencies(offsets, outcomes, 0.01)
         and check_pairs_frequencies(offsets, outcomes, 0.01)
         and check_triples_frequencies(offsets, outcomes, 0.01)
-        and _check_birthday_spacings(offsets, outcomes)
+        and spacing_check(offsets, outcomes)
     )
 
 

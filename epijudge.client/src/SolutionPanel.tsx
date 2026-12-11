@@ -102,6 +102,14 @@ export function SolutionPanel({
 
   useEffect(() => {
     const controller = new AbortController();
+    const timeout = setTimeout(() => {
+      controller.abort();
+      setState({
+        scope,
+        status: 'error',
+        message: 'The local server took too long to load this solution. Please retry.',
+      });
+    }, 20_000);
     setState({ scope, status: 'loading' });
     fetch(
       `/api/problems/${encodeURIComponent(problemId)}/solution?language=${encodeURIComponent(language)}`,
@@ -129,8 +137,12 @@ export function SolutionPanel({
           status: 'error',
           message: reason instanceof Error ? reason.message : 'Could not load this solution.',
         });
-      });
-    return () => controller.abort();
+      })
+      .finally(() => clearTimeout(timeout));
+    return () => {
+      clearTimeout(timeout);
+      controller.abort();
+    };
   }, [problemId, language, scope, attempt]);
 
   // Never show a previous question's answer while the new effect is starting.

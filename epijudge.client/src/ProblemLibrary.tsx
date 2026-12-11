@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Braces,
   CheckCircle2,
@@ -59,9 +59,14 @@ export function ProblemLibrary({
       .filter((p) => p.status === 'solved')
       .map((p) => p.problemId),
   );
-  const entries = libraryEntries(problems, filter, query);
+  const entries = useMemo(
+    () => (open ? libraryEntries(problems, filter, query) : []),
+    [open, problems, filter, query],
+  );
   const plan = selectedStudyPlan(filter);
-  const topics = [...new Set(problems.map((item) => item.topic))].sort();
+  const topics = useMemo(() => [...new Set(problems.map((item) => item.topic))].sort(), [problems]);
+  const collections = useMemo(() => availableCollections(problems), [problems]);
+  const patterns = useMemo(() => availablePatterns(problems), [problems]);
   const solvedCount = problems.filter((item) => solved.has(item.id)).length;
   return (
     <dialog
@@ -103,7 +108,7 @@ export function ProblemLibrary({
           <option value="">All topics</option>
           <option value="kind:coding">Coding</option>
           <optgroup label="Collections">
-            {availableCollections(problems).map((collection) => (
+            {collections.map((collection) => (
               <option key={collection.id} value={`collection:${collection.id}`}>
                 {collection.name} — {collection.count} problems
               </option>
@@ -117,7 +122,7 @@ export function ProblemLibrary({
             ))}
           </optgroup>
           <optgroup label="Patterns">
-            {availablePatterns(problems).map((tag) => (
+            {patterns.map((tag) => (
               <option key={tag} value={`pattern:${tag}`}>
                 {tag}
               </option>

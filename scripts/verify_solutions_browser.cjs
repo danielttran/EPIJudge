@@ -394,6 +394,49 @@ async function until(predicate, label) {
 
     const blindPattern = endpoint("blind75_two_sum", "java");
     await descriptionTab.click();
+    let releaseStalledRequest;
+    const stalledRequest = new Promise((resolve) => {
+      releaseStalledRequest = resolve;
+    });
+    await context.route(blindPattern, async (route) => {
+      await stalledRequest;
+      await route.continue().catch(() => {});
+    });
+    try {
+      await solutionTab.click();
+      const timeoutError = page
+        .getByRole("tabpanel", { name: "Solution", exact: true })
+        .getByRole("alert");
+      await timeoutError.waitFor({ timeout: 25000 });
+      assert.match(await timeoutError.innerText(), /took too long/);
+      assert.equal(await code.count(), 0);
+      await page.setViewportSize({ width: 320, height: 740 });
+      await page
+        .getByRole("button", { name: "Retry solution", exact: true })
+        .scrollIntoViewIfNeeded();
+      assert.ok(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth + 1,
+        ),
+      );
+      await page.screenshot({
+        path: path.join(artifacts, "solutions-browser-timeout-mobile.png"),
+      });
+    } finally {
+      releaseStalledRequest();
+      await context.unroute(blindPattern);
+      await page.setViewportSize({ width: 1440, height: 1000 });
+    }
+    await page
+      .getByRole("button", { name: "Retry solution", exact: true })
+      .click();
+    await assertAnswer(blind);
+    assert.deepEqual(await exportState(), allDrafts);
+    pass(
+      "a genuinely stalled solution times out, fits mobile, retries and preserves all drafts",
+    );
+
+    await descriptionTab.click();
     await context.route(blindPattern, (route) =>
       route.fulfill({
         status: 503,

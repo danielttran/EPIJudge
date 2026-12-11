@@ -1,8 +1,8 @@
 # Displayed code
 
-The practice workspace has 334 runnable questions: 218 EPI, 75 Blind 75, and
-41 Interview Cake. Each has a starter and a displayed solution in C#, JavaScript,
-Python, C++17, and Java 21: **3,340 visible code artifacts**. The generated
+The practice workspace has 465 runnable questions: 218 EPI, 75 Blind 75,
+41 Interview Cake and 131 CtCI. Each has a starter and a displayed solution in C#, JavaScript,
+Python, C++17, and Java 21: **4,650 visible code artifacts**. The generated
 [coverage manifest](coverage.json) identifies every artifact by stable question
 ID, language, and role, with source hashes and required-reference decisions.
 
@@ -11,8 +11,9 @@ files in `parts/` are generated independently from the existing bank sources.
 The original source files and legacy submission contracts remain available;
 these generated files do not edit a user's draft.
 
-Every source was compared with the previous displayed source, rather than merely
-counted. The audit found 3,304 changed strings and 36 already identical strings:
+The original cleanup audited the 334-question bank before CtCI was added. Every
+source was compared with the previous displayed source, rather than merely
+counted. That audit found 3,304 changed strings and 36 already identical strings:
 
 | Language | Audited | Changed | Already identical |
 | --- | ---: | ---: | ---: |

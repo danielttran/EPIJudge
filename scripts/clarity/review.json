@@ -29775,13 +29775,13 @@
     "uniform_random_number/python": {
       "codePath": "solutions/python/uniform_random_number.py",
       "notesPath": "solutions/notes/python/uniform_random_number.json",
-      "contentSha256": "9dc31b1fd5cf00b03ff02889b6170833dc6e7dc282313532a85823553ea29d33",
+      "contentSha256": "34b245840dda2fadc034fa94881a0ed954b54349a12589bbee51dd1dc9afd8cb",
       "status": "reviewed",
       "checks": {
-        "actualAlgorithm": "Let R be the number of integers in the inclusive interval. Draw b=ceil(log2 R) independent fair bits to form an offset in 0..2^b-1; reject offsets at least R and repeat. Every accepted offset has the same probability, and adding the lower bound gives the required result. A singleton interval needs zero bits. The accompanying tester keeps the original 100000 samples per attempt, unchanged marginal/pair/triple checks and 0.01 tolerance, the same five-attempt helper, and the exact birthday-spacing predicate. It computes that predicate with a sliding frequency table instead of rebuilding every overlapping window, and additionally rejects samples outside the interval.",
-        "correctness": "b independent fair bits produce every offset from 0 through 2^b - 1 with equal probability. Rejecting offsets at least R conditions that uniform distribution on exactly 0 through R - 1, so all accepted offsets remain equally likely. Adding lower is a bijection onto the inclusive requested interval. Each attempt uses fresh random bits, and repeated rejection does not bias the eventual accepted value.",
+        "actualAlgorithm": "Let R be the number of integers in the inclusive interval. Draw b=ceil(log2 R) independent fair bits to form an offset in 0..2^b-1. If the offset is at least R, reject that attempt and draw fresh bits. This rejection is necessary: for R=3, taking a two-bit offset modulo 3 would give zero twice as often as either other result. Conditioning on offsets below R instead leaves exactly R equally likely outcomes. Adding the lower bound translates those outcomes to the requested interval. A singleton interval needs zero bits.",
+        "correctness": "b independent fair bits produce every offset from 0 through 2^b - 1 with equal probability. Rejecting offsets at least R conditions that uniform distribution on exactly 0 through R - 1, so all accepted offsets remain equally likely. Adding lower is a bijection onto the inclusive requested interval. Each attempt uses fresh random bits, and repeated rejection does not bias the eventual accepted value. Grader rereview: sparse collision-pair indicators have exact mean M/n and variance M(n-1)/n\u00b2, including pairs sharing a draw. The integer Chebyshev bound and uniform conditioned projections replace a correlated-window heuristic only where there are fewer than 1000 disjoint windows. Constants, low-bit cycles, deterministic ascending values and restricted subranges are rejected in dedicated regressions; finite statistical checks do not prove every randomized program correct.",
         "workedTrace": "For inclusive bounds [-3, 2], R = 6 and b = 3. One possible attempt draws bits 110, offset 6, which is rejected. A following attempt draws 011, offset 3, which returns -3 + 3 = 0. Every accepted offset 0 through 5 is equally likely. The walkthrough case checks the full range\u2019s distribution and independence, giving adapter verdict true rather than fixing one random output.",
-        "edgeCases": "Equal bounds require zero random bits and return the sole value. A power-of-two range accepts every generated bit pattern. A full signed-int range uses 32 bits and a wider range-size calculation; both endpoints remain possible.",
+        "edgeCases": "Equal bounds require zero random bits and return the sole value. A power-of-two range accepts every generated bit pattern. A full signed-int range uses 32 bits and a wider range-size calculation; both endpoints remain possible. Reducing an unrestricted bit pattern modulo a non-power-of-two interval biases the result; reject the extra patterns instead.",
         "timeDerivation": "O(log R) expected time for R possible values; fewer than two attempts on average. b=ceil(log2 R) fair bits form each attempt; acceptance probability R/2^b exceeds 1/2, so expected attempts are below two. For R=1 use O(1).",
         "spaceDerivation": "O(1) auxiliary space for the fixed-width integer range. A fixed-width candidate and range counters suffice; no samples are stored by the callable.",
         "callableAgreement": "Callable: def uniform_random(lower_bound: int, upper_bound: int) -> int. Return one sampled integer per call. The adapter checks many samples for bounds, distribution and independence; its true verdict is not a fixed random sample. The implementation does not modify the caller\u2019s input; returned collections, when any, are independently built."
@@ -29794,7 +29794,9 @@
         "EpiJudge.Runner/JudgeAdapters.cs",
         "EpiJudge.Runner/catalog.json",
         "scripts/code_workspace/managed-roots.json",
-        "epi_judge_python/uniform_random_number.py"
+        "epi_judge_python/uniform_random_number.py",
+        "scripts/solutions/test_random_checker.py",
+        "epi_judge_python/test_framework/random_sequence_checker.py"
       ],
       "reviewSource": "scripts/clarity/parts/epi_3.json"
     },

@@ -2,10 +2,12 @@
 
 A local React + TypeScript website with an ASP.NET Core API and a submission
 worker supporting **C#, JavaScript, Python, C++17, and Java 21**.
-All **218 EPI problems** remain available with their real TSV test files.
-A separate **75-problem Blind 75 collection** adds original statements, local
-artwork and independent test corpora in the exact Crackr order. This is the repository's catalog,
-not every exercise or variant in every edition of the EPI book.
+The bank contains **465 runnable questions**: 218 EPI, 75 Blind 75, 41 Interview
+Cake and 131 CtCI coding exercises. Each has C#, JavaScript, Python, C++ and Java
+starters and solutions. EPI retains its real TSV corpora; the other collections
+have independently authored statements and local test corpora. Blind 75 follows
+the exact Crackr order. Collection inventories document any excluded book items;
+the bank does not claim every exercise or variant in every book edition.
 
 ![The local React workspace showing a C# solution and passing test results](../docs/website-preview.png)
 
@@ -57,20 +59,22 @@ between the task and the reference answer for the selected language. The solutio
 time and space complexity, complete submission code and attribution. Viewing it
 does not replace editor text, submit an answer or mark the question solved. Your
 editor can remain in any of the five supported languages. The tabs support
-Left/Right arrows, Home and End; failed solution loads offer a retry.
+Left/Right arrows, Home and End. Failed loads and requests that stall for 20
+seconds offer a retry; reading or retrying an answer preserves the editor draft.
 
-For EPI exercises, choose a language in the editor. C++ and Java provide the original EPI source
-scaffold: implement its TODO methods while retaining the wrappers and main
-function (and Java's `package epi` and class name). Their native signatures can
-differ from the C# contracts described below. Accepted native cases display
-validator confirmation; failing cases show the actual value when available.
+Implement the callable starter shown for the selected language. The runner
+supplies test drivers and serialization. Required node types and APIs appear in
+the separate **Provided types and APIs** reference. Follow the language-specific
+contract above the code: EPI native signatures can differ from C#, and some Java
+editors contain members of a judge-owned class. Keep the displayed method or
+class names and parameters. Existing full-program drafts remain supported by
+the explicit legacy format; viewing a solution does not migrate their format.
 
-Blind 75 uses the typed scaffold displayed for the selected language, including
-its `Solution`, `Codec`, `Trie`, `WordDictionary`, or `MedianFinder` class when
-applicable. Its supplied node types use `val`, `next`, `left`, `right`, and
-`neighbors`. Implement the displayed methods and keep those definitions;
-C++ and Java harness entry points are supplied by the runner. Existing EPI
-node types and wrapper contracts remain unchanged.
+Blind 75 uses `Solution`, `Codec`, `Trie`, `WordDictionary`, or `MedianFinder`
+where applicable. Its supplied node fields include `val`, `next`, `left`,
+`right`, and `neighbors`. Other collections retain their own typed contracts.
+For structural or randomized tasks, an accepted case may display validator
+confirmation rather than the callable's literal return value.
 
 For C++ install Visual Studio's C++ build tools on Windows, or put `g++` or
 `clang++` on PATH. Windows builds automatically locate `vcvars64.bat`.
@@ -84,10 +88,10 @@ on PATH. Java compiles for Java 21 with a 45-second compile limit and a separate
 `EPI_PYTHON_PATH`. No machine-specific installation paths are built into the runner.
 
 1. Select a problem from the library. Search by title or ID, or filter by topic.
-2. Implement the method inside the supplied `Solution` class. Keep its name,
-   parameters, and return type so the harness can call it.
-3. Click **Run** (Ctrl+Enter) for the first three visible cases in that problem's TSV.
-4. Click **Submit** (Ctrl+Shift+Enter) to check every row in the TSV.
+2. Implement the callable shown in the starter. Keep its required names,
+   parameters and return types so the judge can call it.
+3. Click **Run** (Ctrl+Enter) for the first three public cases in that problem's corpus.
+4. Click **Submit** (Ctrl+Shift+Enter) to check the complete corpus.
 
 Run results include the input, expected value, actual value, and any runtime
 exception. Submit returns totals and a status without revealing hidden case

@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { ProblemLibrary } from './ProblemLibrary';
+import * as studyPlans from './studyPlans';
 import { HistoryPanel } from './HistoryPanel';
 import { PracticeClient } from './practiceClient';
 import type { Attempt, Problem } from './workspaceModels';
@@ -26,7 +27,10 @@ beforeEach(() => {
     },
   });
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
 function library(open = true) {
   const practice = new PracticeClient();
   practice.ready = true;
@@ -64,6 +68,45 @@ it('opens and closes the drawer using the native dialog lifecycle', () => {
   expect(props.onClose).toHaveBeenCalledOnce();
   rerender(<ProblemLibrary {...props} open={false} />);
   expect(dialog.open).toBe(false);
+});
+it('avoids hidden rows and repeated filtering while preserving search and fresh progress', () => {
+  const entries = vi.spyOn(studyPlans, 'libraryEntries');
+  const { props, rerender } = library(false);
+  expect(entries).not.toHaveBeenCalled();
+  expect(document.querySelectorAll('.problem-link')).toHaveLength(0);
+  for (let i = 0; i < 20; i++) rerender(<ProblemLibrary {...props} storageNotice={`Saved ${i}`} />);
+  expect(entries).not.toHaveBeenCalled();
+  props.open = true;
+  rerender(<ProblemLibrary {...props} />);
+  expect(entries).toHaveBeenCalledTimes(1);
+  for (let i = 0; i < 20; i++) rerender(<ProblemLibrary {...props} storageNotice={`Saved ${i}`} />);
+  expect(entries).toHaveBeenCalledTimes(1);
+  props.practice.progress.parity = {
+    problemId: 'parity',
+    status: 'solved',
+    acceptedLanguages: ['python'],
+  };
+  rerender(<ProblemLibrary {...props} />);
+  expect(screen.getByRole('button', { name: '02. Parity — solved' })).toBeTruthy();
+  expect(entries).toHaveBeenCalledTimes(1);
+  fireEvent.change(screen.getByRole('textbox', { name: 'Search problems' }), {
+    target: { value: 'par' },
+  });
+  expect(entries).toHaveBeenCalledTimes(2);
+  expect(document.querySelectorAll('.problem-link')).toHaveLength(1);
+  props.open = false;
+  rerender(<ProblemLibrary {...props} />);
+  expect(document.querySelectorAll('.problem-link')).toHaveLength(0);
+  props.open = true;
+  rerender(<ProblemLibrary {...props} />);
+  expect((screen.getByRole('textbox', { name: 'Search problems' }) as HTMLInputElement).value).toBe(
+    'par',
+  );
+  expect(screen.getByRole('button', { name: '02. Parity — solved' })).toBeTruthy();
+  props.problems = [...problems, { id: 'parser', title: 'Parser', topic: 'Strings' } as Problem];
+  rerender(<ProblemLibrary {...props} />);
+  expect(document.querySelectorAll('.problem-link')).toHaveLength(2);
+  expect(screen.getByRole('button', { name: '04. Parser — Not started' })).toBeTruthy();
 });
 it('renders solved and attempted problem markers, filters the list, and selects a problem', () => {
   const { props } = library();

@@ -6,8 +6,8 @@ the HTTP grading suites also need the language toolchains listed in README.md.
 
 ## Displayed solutions and the Interview Cake collection
 
-`solutions/coverage.json` enumerates all 334 runnable questions (218 EPI,
-75 Blind 75, 41 Interview Cake) in all five languages, for 1,670 displayed
+`solutions/coverage.json` enumerates all 465 runnable questions (218 EPI,
+75 Blind 75, 41 Interview Cake and 131 CtCI) in all five languages, for 2,325 displayed
 solutions. Rebuild the resource after source or explanation changes:
 
 ```powershell
@@ -27,6 +27,17 @@ python scripts/verify_solutions_http.py --dll EpiJudge.Web/bin/Release/net10.0/E
 python scripts/verify_interviewcake_http.py --dll EpiJudge.Web/bin/Release/net10.0/EpiJudge.Web.dll
 ```
 
+The sampler regressions retain exact equivalence with the original dense-range
+birthday predicate, sample volume and retry count. Sparse intervals need a
+different check: heavily overlapping birthday windows do not provide enough
+independent observations for the old fixed repetition threshold. The replacement
+uses the exact mean and variance of equal-pair counts with a 1% Chebyshev bound,
+plus marginal/pair/triple checks on two exactly balanced projections. The tests
+reproduce five false rejections of independent full-range samples and reject
+constant, cyclic, ascending and restricted-range outputs. The original framework
+and reference files remain unchanged. Finite statistical checks do not prove an
+arbitrary random generator correct.
+
 `SolutionsAudit` runs the exact embedded source through the editor's submission
 contract, with every available corpus row. `--language=python` (or another
 supported language) partitions the matrix. `--ids=a,b` selects targeted reruns;
@@ -35,7 +46,7 @@ supported language) partitions the matrix. `--ids=a,b` selects targeted reruns;
 acceptance. The evidence tool checks every explicit pair against current source,
 metadata, corpus and compiled-harness fingerprints. Boundary audits exercise all
 five languages; walkthrough audits execute the selected language’s own notes.
-Run all five language partitions to cover all 1,670 walkthroughs.
+Run all five language partitions to cover all 2,325 walkthroughs.
 Both use isolated temporary corpora, leaving original test data unchanged.
 
 The Interview Cake audit separately executes each of its 41 starters, actual
@@ -47,8 +58,8 @@ probabilities and deterministic distribution checks. Finite tests do not prove
 asymptotic bounds or universal random independence. Disclosed bounded domains and
 adapter choices are recorded in `interviewcake/provenance/contracts.json`.
 
-The HTTP suite compares all 1,670 payloads with the generated resource and checks
-that reads change no practice storage. Chromium covers all three collections,
+The HTTP suite compares all 2,325 payloads with the generated resource and checks
+that reads change no practice storage. Chromium covers the runnable collections,
 selected-language solution switching, independent editor drafts, keyboard tabs,
 loading/error/retry/unavailable states, copy failures, narrow layouts, local
 artwork and backup preservation. It uses Playwright's installed Chromium or
