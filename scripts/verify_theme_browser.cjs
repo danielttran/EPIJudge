@@ -387,10 +387,20 @@ async function main() {
         await inspect(page, `${theme}-${profile.id}-reading`);
         await page.getByRole("link", { name: "Practice", exact: true }).click();
         await editor.waitFor();
-        check(
-          (await page.locator(".coding-pane .view-lines").innerText()).includes(
-            "countBits",
-          ),
+        // Monaco virtualizes rows on small screens. Copy the entire model
+        // after returning from Learn, independently of scroll and paint.
+        await page.evaluate(() => navigator.clipboard.writeText(""));
+        await editor.focus();
+        await page.keyboard.press("Control+A");
+        await page.keyboard.press("Control+C");
+        await page.waitForFunction(
+          async () => !!(await navigator.clipboard.readText()),
+        );
+        const draft = await page.evaluate(() => navigator.clipboard.readText());
+        await page.keyboard.press("Control+Home");
+        assert.equal(
+          draft.replace(/\r\n/g, "\n"),
+          solution.code.replace(/\r\n/g, "\n"),
           "theme/navigation preserves executable draft",
         );
         if (profile.id === "desktop") {
