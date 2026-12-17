@@ -75,7 +75,9 @@ export function SolutionPanel({
   language,
   onLanguageChange,
   example,
+  reflection,
 }: {
+  reflection?: string;
   problemId: string;
   title: string;
   language: string;
@@ -261,6 +263,11 @@ export function SolutionPanel({
           )}
           <section aria-labelledby="solution-complexity-heading">
             <h2 id="solution-complexity-heading">Complexity</h2>
+            {reflection && (
+              <p className="interview-estimate">
+                <strong>Your interview reflection</strong> {reflection}
+              </p>
+            )}
             <dl className="solution-complexity">
               <div>
                 <dt>Time</dt>

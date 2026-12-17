@@ -328,7 +328,7 @@ async function main() {
           .waitFor();
       };
       await edit(solution.code);
-      await run("Accepted");
+      await run("Visible cases passed");
       const session = await context.newCDPSession(page);
       const zoom = (await session.send("Page.getLayoutMetrics"))
         .cssVisualViewport.zoom;
@@ -355,7 +355,7 @@ async function main() {
         await page.locator(".results-panel").scrollIntoViewIfNeeded();
         await inspect(page, `${theme}-${profile.id}-failure`);
         await edit(solution.code);
-        await run("Accepted");
+        await run("Visible cases passed");
         await page.getByRole("tab", { name: "Solution", exact: true }).click();
         await page.getByLabel("JavaScript reference solution code").waitFor();
         await page
@@ -428,7 +428,7 @@ async function main() {
           await page.getByRole("button", { name: "Run", exact: true }).click();
           await page
             .locator(".result-status")
-            .filter({ hasText: "Accepted" })
+            .filter({ hasText: "Visible cases passed" })
             .waitFor();
         }
       }

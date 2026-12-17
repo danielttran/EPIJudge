@@ -9,7 +9,8 @@ public static class CtciStagingRunner
 {
     public static async Task<SubmissionResult> RunAsync(string root, string parentDirectory, string id,
         CtciStagingDefinition definition, string code, bool examplesOnly, string language,
-        CancellationToken cancellation, string? codeFormat = CallableCodeCatalog.CallableFormat, bool fixtures = false)
+        CancellationToken cancellation, string? codeFormat = CallableCodeCatalog.CallableFormat, bool fixtures = false,
+        Action<CtciStagingDefinition, TestCase, JsonElement>? auditObservation = null)
     {
         language = language switch { "js" => "javascript", "py" => "python", _ => language };
         var clock = Stopwatch.StartNew();
@@ -104,6 +105,9 @@ public static class CtciStagingRunner
                 runtimeError |= threw;
                 var reason = CtciStagingGrader.FailureReason(definition, tests[i], observed);
                 if (reason is null) passed++;
+                // Only the offline audit supplies a callback. The submitted process
+                // has already exited and the production verdict is unchanged.
+                if (i == 0 && reason is null) auditObservation?.Invoke(definition, tests[i], observed);
                 if (cases.Count < 12 && (examplesOnly || reason is not null))
                     cases.Add(new(i + 1, reason is null,
                         examplesOnly ? string.Join(", ", tests[i].Arguments.Select(value => value.GetRawText())) : null,

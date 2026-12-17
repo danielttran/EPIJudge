@@ -125,15 +125,16 @@ public static class JudgeAdapters
                 Check((string)s.Decoding(Arg<string>(a, 0)) == Arg<string>(a, 1));
                 Check((string)s.Encoding(Arg<string>(a, 1)) == Arg<string>(a, 0)); return true;
             case "string_integer_interconversion":
-                Check(int.TryParse((string)s.IntToString(Arg<int>(a, 0)), out var parsed) && parsed == Arg<int>(a, 0));
+                Check((string)s.IntToString(Arg<int>(a, 0)) == Arg<int>(a, 0).ToString(System.Globalization.CultureInfo.InvariantCulture), "Use canonical decimal formatting.");
                 Check((int)s.StringToInt(Arg<string>(a, 1)) == Arg<int>(a, 0)); return true;
             case "pivot_list":
                 {
                     var head = Arg<ListNode<int>?>(a, 0); int pivot = Arg<int>(a, 1);
-                    var original = Nodes(head).Select(node => node.Data).ToArray();
+                    var original = Nodes(head).ToDictionary(node => node, node => node.Data);
                     ListNode<int>? result = s.ListPivoting(head, pivot); var nodes = Nodes(result);
                     Check(nodes.Count == 0 || nodes[^1].Next is null, "Output must not contain a cycle.");
-                    Check(Same(original, nodes.Select(x => x.Data)));
+                    Check(nodes.Count == original.Count && nodes.All(n => original.TryGetValue(n, out int value) && value == n.Data),
+                        "Reuse each original node with its original value.");
                     var groups = nodes.Select(x => x.Data.CompareTo(pivot)).ToArray(); Check(groups.SequenceEqual(groups.Order())); return true;
                 }
             case "is_list_cyclic":
@@ -204,8 +205,20 @@ public static class JudgeAdapters
                 {
                     var values = Arg<List<int>>(a, 0); BinaryTreeNode<int>? head = null, tail = null;
                     foreach (int x in values) { var node = new BinaryTreeNode<int>(x) { Left = tail }; if (tail is null) head = node; else tail.Right = node; tail = node; }
+                    var original = new Dictionary<BinaryTreeNode<int>, int>(ReferenceEqualityComparer.Instance);
+                    for (var n = head; n != null; n = n.Right) original.Add(n, n.Data);
                     BinaryTreeNode<int>? tree = s.BuildBstFromSortedDoublyList(head, values.Count);
-                    Check(Inorder(tree).SequenceEqual(values)); return true;
+                    int Validate(BinaryTreeNode<int>? n, int depth)
+                    {
+                        if (n is null) return 0;
+                        Check(depth < 64 && original.Remove(n, out int value) && n.Data == value,
+                            "Reuse every original node exactly once and preserve its data.");
+                        int left = Validate(n.Left, depth + 1), right = Validate(n.Right, depth + 1);
+                        Check(Math.Abs(left - right) <= 1, "Balance each subtree.");
+                        return 1 + Math.Max(left, right);
+                    }
+                    Validate(tree, 0);
+                    Check(original.Count == 0 && Inorder(tree).SequenceEqual(values)); return true;
                 }
             case "sudoku_solve":
                 {
@@ -319,7 +332,10 @@ public static class JudgeAdapters
                         foreach (var node in level) { if (node.Left is not null) next.Add(node.Left); if (node.Right is not null) next.Add(node.Right); }
                         level = next;
                     }
+                    var snapshot = levels.SelectMany(nodes => nodes).Select(n => (n, n.Data, n.Left, n.Right)).ToArray();
                     s.ConstructRightSibling(root);
+                    Check(snapshot.All(x => x.n.Data == x.Data && ReferenceEquals(x.n.Left, x.Left)
+                        && ReferenceEquals(x.n.Right, x.Right)), "Only Next links may change.");
                     foreach (var nodes in levels) for (int i = 0; i < nodes.Count; i++) Check(ReferenceEquals(nodes[i].Next, i + 1 < nodes.Count ? nodes[i + 1] : null));
                     return levels.Select(nodes => nodes.Select(node => node.Data).ToList()).ToList();
                 }

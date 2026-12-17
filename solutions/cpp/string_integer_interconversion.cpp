@@ -32,7 +32,7 @@ int StringToInt(const string& s) {
 }
 
 void Wrapper(int x, const string& s) {
-  if (stoi(IntToString(x)) != x) {
+  if (IntToString(x) != std::to_string(x)) {
     throw TestFailure("Int to string conversion failed");
   }
 

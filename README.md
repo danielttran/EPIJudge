@@ -23,7 +23,10 @@ combined filters and a 30- or 45-minute mock interview. Blind 75 keeps its colle
 ratings. Other ratings are provisional estimates of the reasoning and implementation
 effort. A mock selects an unseen or due problem from your filters, starts a separate
 scratch editor and hides hints, answers and history. Ending restores your learning draft.
-The scratch copy lasts for this browser tab. Submitted answers remain in History.
+The scratch copy lasts for this browser tab. After the debrief, open Solution to
+compare your reflection with the published complexity. New submissions record active
+time and assistance in History. Active time pauses when the window loses focus, the
+tab is hidden or you are idle for a minute. The interview countdown keeps running.
 
 **Run** checks three visible cases. **Submit** grades the complete versioned suite.
 A previously accepted solution keeps its history when the suite changes. Submit again

@@ -815,9 +815,7 @@ it('keeps the theme control first, persists switching, and preserves drafts acro
 });
 
 it('places progressive hints at the bottom of Description, not Solution, and preserves the draft', async () => {
-  render(<App />);
-  await screen.findByRole('heading', { name: /Count Bits/ });
-  const editor = screen.getByRole('textbox', { name: 'Test code editor' });
+  const editor = await loaded();
   fireEvent.change(editor, { target: { value: 'my private draft' } });
   const description = screen.getByRole('tabpanel', { name: 'Problem' });
   const hints = within(description).getByRole('region', { name: 'Problem hints' });
@@ -832,6 +830,16 @@ it('places progressive hints at the bottom of Description, not Solution, and pre
   expect((editor as HTMLTextAreaElement).value).toBe('my private draft');
   fireEvent.click(screen.getByRole('tab', { name: 'Problem' }));
   expect(within(hints).getByRole('button', { name: 'Reveal next hint' })).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Submit' }));
+  await waitFor(() =>
+    expect(fetchMock.mock.calls.some(([url]) => url === '/api/submissions')).toBe(true),
+  );
+  const request = fetchMock.mock.calls.find(([url]) => url === '/api/submissions')![1]!;
+  expect(JSON.parse(request.body as string).practice).toMatchObject({
+    hintsViewed: 1,
+    solutionViewed: true,
+    interview: false,
+  });
 });
 
 it('keeps interview scratch code apart from the learning draft and prevents spoilers', async () => {

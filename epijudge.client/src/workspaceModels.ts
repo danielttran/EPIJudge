@@ -132,7 +132,15 @@ export type TestCase = {
   elapsedMs: number;
   hidden: boolean;
 };
+export type AttemptContext = {
+  activeSeconds: number;
+  hintsViewed: number;
+  solutionViewed: boolean;
+  interview: boolean;
+};
+
 export type Result = {
+  practice?: AttemptContext | null;
   id: string;
   status: string;
   passed: number;

@@ -31,7 +31,8 @@ public static class PracticeBackupValidator
         if (attempt.Passed < 0 || attempt.Total < attempt.Passed || !ValidElapsed(attempt.ElapsedMs)
             || !DateTimeOffset.TryParse(attempt.Timestamp, out _)) return false;
         if (attempt.Result is not { } result) return true;
-        return result.Cases is { Count: <= 10_001 }
+        return (result.Practice is null || result.Practice.IsValid())
+            && result.Cases is { Count: <= 10_001 }
             && result.Cases.All(c => c is not null && ValidElapsed(c.ElapsedMs));
     }
 

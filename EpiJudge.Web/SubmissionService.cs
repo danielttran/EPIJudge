@@ -17,7 +17,7 @@ public sealed record SubmissionOutcome(SubmissionResult? Result, SubmissionFailu
 public sealed class SubmissionService(IAttemptStore store, ISubmissionRunner runner, ILogger<SubmissionService> logger)
 {
     public async Task<SubmissionOutcome> Execute(Problem problem, string language, string code, string mode,
-        CancellationToken cancellation, string codeFormat = "legacy-v1")
+        CancellationToken cancellation, string codeFormat = "legacy-v1", AttemptContext? practice = null)
     {
         SavedAttempt attempt;
         try
@@ -43,7 +43,12 @@ public sealed class SubmissionService(IAttemptStore store, ISubmissionRunner run
             }
             else
             {
-                result = CallableCodeCatalog.MapResult(executed, prepared) with { Id = attempt.Id, GradingVersion = GradingCases.Version(problem.Id) };
+                result = CallableCodeCatalog.MapResult(executed, prepared) with
+                {
+                    Id = attempt.Id,
+                    GradingVersion = GradingCases.Version(problem.Id),
+                    Practice = practice
+                };
             }
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested)

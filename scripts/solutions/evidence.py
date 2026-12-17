@@ -71,7 +71,7 @@ def auxiliary_evidence(label, cases, paths, languages, accepted, source_hashes):
     )
 
 
-def collection_fixture_evidence(manifest, harnesses):
+def collection_fixture_evidence(manifest, harnesses, additional):
     definitions = {
         row["id"]: row
         for row in json.loads(
@@ -130,7 +130,7 @@ def collection_fixture_evidence(manifest, harnesses):
             ):
                 continue
             result = row.get("result") or {}
-            total = definition["testCount"]
+            total = definition["testCount"] + len(additional[problem_id]["extra"])
             archive = (
                 ROOT
                 / ".epi-runs/interviewcake-executions"
@@ -157,7 +157,8 @@ def collection_fixture_evidence(manifest, harnesses):
                     success
                     and bool(result.get("Cases"))
                     and result.get("Status")
-                    in ("Accepted", "Wrong answer", "Runtime error")
+                    in ("Wrong answer", "Runtime error")
+                    and result.get("Passed", total) < total
                 )
             else:
                 success = (
@@ -291,7 +292,7 @@ def main():
         )
         for key in walkthrough_summary:
             walkthrough_summary[key] += counts[key]
-    collection_summary = collection_fixture_evidence(manifest, harnesses)
+    collection_summary = collection_fixture_evidence(manifest, harnesses, additional)
     summary = dict(
         questions=manifest["questionCount"],
         solutionLanguagePairs=len(accepted),

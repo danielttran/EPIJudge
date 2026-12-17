@@ -6,8 +6,14 @@ namespace EpiJudge.Runner;
 
 public sealed record CaseResult(int Number, bool Passed, string? Input, string? Expected,
     string? Actual, string? Error, double ElapsedMs, bool Hidden);
+// Optional self-reported practice context. It never participates in the grading decision.
+public sealed record AttemptContext(int ActiveSeconds, int HintsViewed, bool SolutionViewed, bool Interview)
+{
+    public bool IsValid() => ActiveSeconds is >= 0 and <= 31_536_000 && HintsViewed is >= 0 and <= 100
+        && (!Interview || (HintsViewed == 0 && !SolutionViewed));
+}
 public sealed record SubmissionResult(string Id, string Status, int Passed, int Total,
-    double ElapsedMs, string? Diagnostics, IReadOnlyList<CaseResult> Cases, string? GradingVersion = null);
+    double ElapsedMs, string? Diagnostics, IReadOnlyList<CaseResult> Cases, string? GradingVersion = null, AttemptContext? Practice = null);
 internal sealed record ExecutionResult(JsonElement? Actual, string? Error, double ElapsedMs,
     bool ValidationFailed = false, string? ValidationMessage = null, bool ValidatorOnly = false);
 
@@ -20,6 +26,7 @@ public sealed class SubmissionRunner(string repositoryRoot, bool fixtures = fals
 {
     private readonly SemaphoreSlim gate = new(1, 1);
     private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNameCaseInsensitive = true };
+    internal Action<CtciStagingDefinition, TestCase, JsonElement>? AuditObservation { get; init; }
     public bool Busy => gate.CurrentCount == 0;
 
     public Task<SubmissionResult?> RunAsync(Problem problem, string code, bool examplesOnly, CancellationToken cancellation) =>
@@ -44,7 +51,7 @@ public sealed class SubmissionRunner(string repositoryRoot, bool fixtures = fals
             if (InterviewCakeCatalog.Find(problem.Id) is { } cake)
                 return await InterviewCakeSubmissionRunner.RunAsync(repositoryRoot, directory, id, problem, cake, code, examplesOnly, language, cancellation, fixtures);
             if (CtciCatalog.Find(problem.Id) is { } ctci)
-                return await CtciStagingRunner.RunAsync(repositoryRoot, directory, id, ctci with { TestCount = problem.TestCount }, code, examplesOnly, language, cancellation, CallableCodeCatalog.LegacyFormat, fixtures);
+                return await CtciStagingRunner.RunAsync(repositoryRoot, directory, id, ctci with { TestCount = problem.TestCount }, code, examplesOnly, language, cancellation, CallableCodeCatalog.LegacyFormat, fixtures, AuditObservation);
             var selected = GradingCases.Tsv(repositoryRoot, problem, examplesOnly, fixtures, custom);
             if (language is "cpp" or "java")
                 return await NativeSubmissionRunner.RunAsync(repositoryRoot, directory, id, problem, code, examplesOnly, language, cancellation, selected);
@@ -140,7 +147,7 @@ public sealed class SubmissionRunner(string repositoryRoot, bool fixtures = fals
     internal static bool Equal(JsonElement expected, JsonElement actual, string comparison) =>
         EqualValues(expected, actual, comparison, "");
 
-    private static bool EqualValues(JsonElement expected, JsonElement actual, string comparison, string type)
+    internal static bool EqualValues(JsonElement expected, JsonElement actual, string comparison, string type)
     {
         if (expected.ValueKind != actual.ValueKind) return false;
         if (expected.ValueKind == JsonValueKind.Number)

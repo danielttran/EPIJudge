@@ -323,8 +323,8 @@ function invokeCustom(id, a, call, getConstructor) {
       check(typeof formatted === 'string' && formatted === String(a[0]) && parsed === a[0]); return true;
     }
     case 'pivot_list': {
-      const original = listNodes(a[0]).map(node => node.data), result = listNodes(call('listPivoting', a[0], a[1]));
-      check(same(original, result.map(node => node.data))); let previous = -1;
+      const original = new Map(listNodes(a[0]).map(node => [node, node.data])), result = listNodes(call('listPivoting', a[0], a[1]));
+      check(original.size === result.length && result.every(node => original.has(node) && original.get(node) === node.data)); let previous = -1;
       for (const node of result) { const group = node.data < a[1] ? -1 : node.data > a[1] ? 1 : 0; check(group >= previous); previous = group; }
       return true;
     }
@@ -384,6 +384,14 @@ function invokeCustom(id, a, call, getConstructor) {
       const values = a[0].slice(), nodes = values.map(value => new BinaryTreeNode(value));
       for (let i = 0; i < nodes.length; i++) { nodes[i].left = nodes[i - 1] ?? null; nodes[i].right = nodes[i + 1] ?? null; }
       const result = call('buildBstFromSortedDoublyList', nodes[0] ?? null, values.length);
+      const original = new Map(nodes.map((node, i) => [node, values[i]]));
+      const heights = new Map();
+      for (const node of treeNodes(result).reverse()) {
+        check(original.has(node) && original.get(node) === node.data, 'Reuse each original node and value.');
+        const left = heights.get(node.left) ?? 0, right = heights.get(node.right) ?? 0;
+        check(Math.abs(left - right) <= 1, 'Balance each subtree.');
+        heights.set(node, Math.max(left, right) + 1);
+      }
       check(equal(inorder(result), values)); return true;
     }
     case 'sudoku_solve': {

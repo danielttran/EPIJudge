@@ -422,6 +422,76 @@ async function until(predicate, label) {
     await page.setViewportSize({ width: 1440, height: 1000 });
     pass("clean solution and code-format controls fit a narrow viewport without page overflow");
 
+    await problemTab.click();
+    const snapshot = await exportState();
+    const solutionReads = () => requests.filter(({ url }) => url.includes("/solution?")).length;
+    const priorReads = solutionReads();
+    await page.getByRole("button", { name: "Practice tools", exact: true }).click();
+    const tools = page.getByRole("dialog", { name: "Practice tools" });
+    await tools.getByLabel("Collection", { exact: true }).selectOption("epi");
+    await tools.getByLabel("Difficulty").selectOption("Easy");
+    await tools.getByLabel("Interview length").selectOption("45");
+    await tools.getByRole("button", { name: "Start interview" }).click();
+    const finish = page.getByRole("button", { name: /Finish|Time up/ });
+    await finish.waitFor();
+    const session = await page.evaluate(() => JSON.parse(sessionStorage.getItem("epi:interview")));
+    assert.equal(session.minutes, 45);
+    assert.equal(byId.get(session.id).collection, "epi");
+    assert.equal(session.code, byScope.get(session.id + ":" + session.language).starterCode);
+    await assertEditor(session.code);
+    const scratch = "// mock only, restore on reload";
+    await mainInput.focus();
+    await page.keyboard.press("Control+A");
+    await page.keyboard.insertText(scratch);
+    await until(
+      async () =>
+        page
+          .evaluate(() => JSON.parse(sessionStorage.getItem("epi:interview")).code)
+          .then((code) => code === scratch),
+      "scratch draft",
+    );
+    await page.reload({ waitUntil: "networkidle" });
+    await finish.waitFor();
+    await assertEditor(scratch);
+    assert.equal(await solutionTab.count(), 0);
+    assert.equal(
+      await page
+        .locator(
+          ".problem-tags,.breadcrumb,.pattern-tags,.problem-hints,.related-reading,.library-toggle",
+        )
+        .count(),
+      0,
+    );
+    assert.equal(await page.getByRole("button", { name: "History", exact: true }).count(), 0);
+    assert.equal(solutionReads(), priorReads);
+    assert.deepEqual(await exportState(), snapshot);
+    await finish.click();
+    const reflection = "Check each input once. Test a singleton.";
+    await tools.getByLabel("Interview reflection").fill(reflection);
+    await tools.getByRole("button", { name: "End interview" }).click();
+    await solutionTab.waitFor();
+    const previous = snapshot.drafts.find(
+      (d) => d.problemId === session.id && d.language === session.language,
+    );
+    await assertEditor(previous?.code ?? session.code, previous?.codeFormat ?? "callable-v1");
+    await until(
+      async () =>
+        (await exportState()).drafts.some(
+          (d) =>
+            d.problemId === session.id &&
+            d.language === "review" &&
+            JSON.parse(d.code).reflection === reflection,
+        ),
+      "saved debrief",
+    );
+    await solutionTab.click();
+    await page.getByText("Your interview reflection", { exact: true }).waitFor();
+    await page.getByRole("heading", { name: "Complexity", exact: true }).waitFor();
+    await problemTab.click();
+    pass(
+      "interview hides clues, survives refresh and preserves the learning draft through debrief",
+    );
+
     const backupBefore = await exportState();
     await page.getByRole("button", { name: "Toggle problem list" }).click();
     const download = page.waitForEvent("download");

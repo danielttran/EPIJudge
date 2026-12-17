@@ -654,6 +654,8 @@ def matrix_evidence(root, expected, source_hashes):
             or row.get("codeFormat") != FORMAT
         ):
             errors.append("not exact displayed embedded callable code")
+        if key[2] == "solution" and target["collection"] == "ctci6" and not row.get("rejectedControl"):
+            errors.append("CtCI observation control missing")
         if row.get("collection") != target["collection"]:
             errors.append("collection differs")
         for name in (
@@ -804,7 +806,7 @@ def interviewcake_evidence(root, live, entries, expected, harnesses):
         code = (
             entry["incorrectCode"] if variant == "incorrect" else entry[role + "Code"]
         )
-        total = live[(pid, lang)]["testCount"]
+        total = expected[(pid, lang, "solution")]["testCount"]
         errors = result_errors(row, total, variant)
         target = {
             "codeSha256": digest_text(code),

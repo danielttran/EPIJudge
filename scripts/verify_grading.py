@@ -57,6 +57,60 @@ def wrong(starter, pid, language):
     )
 
 
+# Change one property of a working implementation, preserving its normal behavior
+# on other inputs. The substituted answer must execute, then fail a real case.
+CONTRACT_FAULTS = {
+    "string_integer_interconversion": (
+        ("is_negative = False", 'if x == 0: return "00"\n    is_negative = False'),
+        ("const negative =", 'if (value === 0) return "00"; const negative ='),
+        ("boolean isNegative", 'if (x == 0) return "00"; boolean isNegative'),
+        ("bool is_negative", 'if (x == 0) return "00"; bool is_negative'),
+        ("bool negative = value", 'if (value == 0) return "00"; bool negative = value'),
+    ),
+    "pivot_list": (
+        (
+            "return less_head.next",
+            "from copy import copy\n    return copy(less_head.next)",
+        ),
+        ("return heads[0].next;", "const n=heads[0].next; return n ? {...n} : n;"),
+        (
+            "return lessHead.next;",
+            "var n=lessHead.next; return n==null ? null : new ListNode<>(n.data,n.next);",
+        ),
+        (
+            "return result;",
+            "return result ? std::make_shared<ListNode<int>>(*result) : result;",
+        ),
+        (
+            "return less.Next;",
+            "var n=less.Next; return n==null ? null : new ListNode<int>(n.Data) { Next=n.Next };",
+        ),
+    ),
+    "sorted_list_to_bst": (
+        (
+            "    # Builds a BST",
+            "    if n == 3:\n        l.next.prev = l.next.next.prev = None\n        return l\n    # Builds a BST",
+        ),
+        (
+            "let cursor = head;",
+            "if (count === 3) {head.right.left=head.right.right.left=null;return head;} let cursor = head;",
+        ),
+        (
+            "head = l;",
+            "if (length == 3) {l.next.prev=l.next.next.prev=null;return l;} head = l;",
+        ),
+        (
+            "return BuildBSTFromSortedDoublyListHelper(&l,",
+            "if (length==3) {l->next->prev=l->next->next->prev=nullptr;return l;} return BuildBSTFromSortedDoublyListHelper(&l,",
+        ),
+        (
+            "var cursor = head;",
+            "if (count==3) {head!.Right!.Left=head.Right.Right!.Left=null;return head;} var cursor = head;",
+        ),
+    ),
+}
+
+
 def verify(base, language):
     def api(path, payload=None):
         req = urllib.request.Request(
@@ -138,6 +192,12 @@ def verify(base, language):
                         {"Wrong answer"},
                     )
                 )
+        practice = {
+            "activeSeconds": 242,
+            "hintsViewed": 1,
+            "solutionViewed": False,
+            "interview": False,
+        }
         solved = False
         for role, mode, code, expected in checks:
             result = api(
@@ -146,6 +206,7 @@ def verify(base, language):
                     "problemId": pid,
                     "language": language,
                     "mode": mode,
+                    "practice": practice,
                     "code": code,
                     "codeFormat": "callable-v1",
                 },
@@ -189,9 +250,40 @@ def verify(base, language):
                 == problem["gradingVersion"]
                 == saved["result"]["gradingVersion"]
             )
+            assert saved["result"]["practice"] == result["practice"] == practice
             assert saved["code"] == code and saved["status"] == result["status"]
             if mode == "submit":
                 assert saved["result"]["cases"] == []
+
+    for pid, variants in CONTRACT_FAULTS.items():
+        original = api(f"problems/{pid}/solution?language={language}")["code"]
+        source, replacement = variants[LANGUAGES.index(language)]
+        assert original.count(source) == 1, (pid, source)
+        broken = original.replace(source, replacement)
+        for code, expected in [(original, "Accepted"), (broken, "Wrong answer")]:
+            result = api(
+                "submissions",
+                {
+                    "problemId": pid,
+                    "language": language,
+                    "mode": "submit",
+                    "code": code,
+                    "codeFormat": "callable-v1",
+                },
+            )
+            print(
+                language,
+                pid,
+                expected,
+                result["status"],
+                result["passed"],
+                result["total"],
+                flush=True,
+            )
+            assert result["status"] == expected, str(result)[:900]
+            assert result["total"] == bank[pid]["testCount"]
+            if expected == "Wrong answer":
+                assert result["cases"] and result["passed"] < result["total"]
 
 
 def check_collision(dll, env, url):

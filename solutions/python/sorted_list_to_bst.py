@@ -55,10 +55,31 @@ def build_bst_from_sorted_doubly_list_wrapper(executor, l):
         if input_list.next != None:
             input_list.next.prev = input_list
 
+    nodes = {}
+    node = input_list
+    while node is not None:
+        nodes[id(node)] = (node, node.data)
+        node = node.next
+
     input_list = executor.run(
         functools.partial(build_bst_from_sorted_doubly_list, input_list,
                           len(l)))
 
+    def validate(node, depth):
+        if node is None:
+            return 0
+        saved = nodes.pop(id(node), None)
+        if depth >= 64 or saved is None or saved[1] != node.data:
+            raise TestFailure('Reuse each original node with its original value')
+        left = validate(node.prev, depth + 1)
+        right = validate(node.next, depth + 1)
+        if abs(left - right) > 1:
+            raise TestFailure('Balance each subtree')
+        return 1 + max(left, right)
+
+    validate(input_list, 0)
+    if nodes:
+        raise TestFailure('Missing original nodes')
     it = iter(l)
     compare_vector_and_tree(input_list, it)
     if next(it, None) is not None:

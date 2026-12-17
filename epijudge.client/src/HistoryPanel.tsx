@@ -39,6 +39,14 @@ export function HistoryPanel({ history, busy, onRetry, onRestore }: Props) {
             {new Date(viewedAttempt.timestamp).toLocaleString()} · {viewedAttempt.passed}/
             {viewedAttempt.total} cases · {viewedAttempt.elapsedMs.toFixed(1)} ms
           </p>
+          {viewedAttempt.result?.practice && (
+            <p>
+              {viewedAttempt.result.practice.interview ? 'Mock interview' : 'Practice'} ·{' '}
+              {viewedAttempt.result.practice.activeSeconds}s active ·{' '}
+              {viewedAttempt.result.practice.hintsViewed} hints viewed ·{' '}
+              {viewedAttempt.result.practice.solutionViewed ? 'Solution viewed' : 'Solution hidden'}
+            </p>
+          )}
           {viewedAttempt.code !== null ? (
             <>
               <pre tabIndex={0} aria-label="Saved answer code">

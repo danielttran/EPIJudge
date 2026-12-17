@@ -26,6 +26,7 @@ Check("Catalog completeness", () => {
     Require(epiProblems.All(p => p.Examples.Length > 0 && p.TestCount > 0 && !string.IsNullOrWhiteSpace(p.Description)), "Incomplete problem metadata.");
 });
 long rows = 0, arguments = 0;
+var controls = new HashSet<string>();
 foreach (var problem in epiProblems)
 {
     Check("Corpus " + problem.Id, () => {
@@ -34,6 +35,22 @@ foreach (var problem in epiProblems)
         var resultType = protocol.GetProperty("resultType").GetString()!;
         var tests = ProblemCatalog.LoadTests(root, problem.Id, false);
         Require(tests.Count == GradingCases.Count(problem), $"Metadata count {problem.TestCount} differs from {tests.Count} rows.");
+        if (!problem.Invocation.StartsWith("JudgeAdapters.Invoke"))
+        {
+            // Model a stale answer cache: the algorithm returns a real result
+            // from another valid input. Preserve its exact wire type.
+            var first = tests[0].Expected;
+            var comparison = problem.Unordered ? "nested" : problem.Comparison;
+            bool Matches(JsonElement other) => SubmissionRunner.EqualValues(first, other, comparison, resultType);
+            Require(Matches(first), "The correct result was rejected.");
+            if (problem.Id == "collatz_checker")
+            {
+                Require(!Matches(JsonSerializer.SerializeToElement(false)), "Failed Collatz claim accepted.");
+                Console.WriteLine("LIMIT Collatz: true for every supplied input. Check proof/algorithm manually.");
+            }
+            else Require(tests.Skip(1).Any(t => !Matches(t.Expected)), "No distinguishing stale-result witness.");
+            controls.Add(problem.Id);
+        }
         foreach (var test in tests)
         {
             Require(test.Arguments.Length == types.Length, "Argument count mismatch.");
@@ -94,10 +111,34 @@ foreach (var (id,input) in new[] {
     Check("Reject broken " + id, () => {
         var args = JsonSerializer.Deserialize<JsonElement[]>(input)!;
         try { JudgeAdapters.Invoke(id,args,new BrokenFixture()); }
-        catch (JudgeValidationException) { return; }
+        catch (JudgeValidationException) { controls.Add(id); return; }
         throw new Exception("Broken solution passed validation.");
     });
 }
+foreach (var problem in custom.Where(p => !controls.Contains(p.Id)))
+{
+    Check("Reject broken " + problem.Id, () => {
+        object solution = problem.Id switch {
+            "adding_credits" => new ForgetfulCredits(), "lru_cache" => new ForgetfulLru(),
+            "circular_queue" or "queue_from_stacks" or "queue_with_max" => new WrongQueue(),
+            "stack_with_max" => new WrongStack(), _ => new BrokenFixture()
+        };
+        foreach (var test in ProblemCatalog.LoadTests(root, problem.Id, false))
+        {
+            try
+            {
+                var output = JudgeAdapters.Invoke(problem.Id, test.Arguments, solution);
+                if (Equal(test.Expected, JsonSerializer.SerializeToElement(output, JudgeJson.Options))) continue;
+            }
+            catch (JudgeValidationException) { /* A real validation failure, never a runtime exception. */ }
+            controls.Add(problem.Id);
+            return;
+        }
+        throw new Exception("Known incorrect implementation passed the entire suite.");
+    });
+}
+Check("EPI control inventory", () => Require(controls.SetEquals(epiProblems.Select(p => p.Id)),
+    "Missing controls: " + string.Join(", ", epiProblems.Select(p => p.Id).Except(controls))));
 Check("Reject posting copy after corrupting original values", () => {
     var args=JsonSerializer.Deserialize<JsonElement[]>("[[[1,-1],[2,1]]]")!;
     try { JudgeAdapters.Invoke("copy_posting_list",args,new MutatingPostingFixture()); }

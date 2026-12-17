@@ -47,7 +47,8 @@ public sealed class PracticeStoreTests : IDisposable
         Assert.True(Assert.Single(store.Progress()).EarlierVersion);
         Assert.True(store.SaveDraft("count_bits", "review", new("{\"notes\":\"mind the sign\"}", 0)).Saved);
         var attempt = store.BeginAttempt("count_bits", "python", "answer", "submit");
-        store.CompleteAttempt(attempt.Id, Result() with { GradingVersion = GradingCases.Version("count_bits") });
+        var context = new AttemptContext(243, 2, true, false);
+        store.CompleteAttempt(attempt.Id, Result() with { GradingVersion = GradingCases.Version("count_bits"), Practice = context });
         var backup = store.Export();
         Assert.True(PracticeBackupValidator.Validate(backup, id => id == "count_bits"));
         var destination = new PracticeStore(new PracticeDatabase(new ConfigurationBuilder().AddInMemoryCollection(
@@ -55,6 +56,9 @@ public sealed class PracticeStoreTests : IDisposable
         destination.Import(backup);
         destination.Import(backup);
         Assert.False(Assert.Single(destination.Progress()).EarlierVersion);
+        Assert.Equal(context, Assert.Single(destination.Export().Attempts).Result!.Practice);
+        Assert.False((context with { ActiveSeconds = -1 }).IsValid());
+        Assert.False((context with { Interview = true }).IsValid());
         Assert.Equal("review", Assert.Single(destination.Drafts()).Language);
         Assert.Single(destination.History());
     }

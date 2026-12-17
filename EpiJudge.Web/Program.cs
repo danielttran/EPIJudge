@@ -176,7 +176,10 @@ app.MapPost("/api/submissions", async (SubmissionRequest request, HttpContext co
     var codeFormat = request.CodeFormat ?? "legacy-v1";
     if (!PracticeEndpoints.ValidCodeFormat(codeFormat))
         return Results.BadRequest(new { message = "Choose a supported code format." });
-    var outcome = await submissions.Execute(problem, language, request.Code, request.Mode, context.RequestAborted, codeFormat);
+    if (request.Practice is { } practice && !practice.IsValid())
+        return Results.BadRequest(new { message = "Invalid practice details." });
+    var outcome = await submissions.Execute(problem, language, request.Code, request.Mode,
+        context.RequestAborted, codeFormat, request.Practice);
     return outcome.Failure switch
     {
         null => Results.Ok(outcome.Result),
@@ -221,7 +224,7 @@ catch (IOException ex) when (ex.InnerException is Microsoft.AspNetCore.Connectio
 }
 
 public sealed record SubmissionRequest(string? ProblemId, string? Code, string? Mode, string? Language = "csharp",
-    string? CodeFormat = "legacy-v1");
+    string? CodeFormat = "legacy-v1", AttemptContext? Practice = null);
 
 public sealed record CustomRequest(string? ProblemId, string? Language, string? Code, string? CodeFormat, string? Input);
 

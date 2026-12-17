@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { Result } from './workspaceModels';
+import type { AttemptContext, Result } from './workspaceModels';
 import type { CodeFormat } from './practiceModels';
 
 type Options = {
@@ -10,7 +10,8 @@ type Options = {
   practice: { ready: boolean; flush(): Promise<void>; refresh(): Promise<void> };
   onStarted(): void;
   onCompleted(): void;
-  onGraded?(mode: 'run' | 'submit', status: string): void;
+  attemptContext?(): AttemptContext;
+  onGraded?(mode: 'run' | 'submit', status: string, context?: AttemptContext): void;
   sessionId?: number;
   onRefreshError(message: string): void;
 };
@@ -44,6 +45,7 @@ export function useSubmission(options: Options) {
     setActiveMode(mode);
     setError('');
     setResult(null);
+    const context = options.attemptContext?.();
     options.onStarted();
     const isCurrent = () => mounted.current && currentScope.current === scope;
     try {
@@ -55,6 +57,7 @@ export function useSubmission(options: Options) {
           problemId,
           code,
           mode,
+          practice: context,
           language,
           codeFormat: options.codeFormat ?? 'legacy-v1',
         }),
@@ -68,7 +71,7 @@ export function useSubmission(options: Options) {
       const next: Result = await response.json();
       if (isCurrent()) {
         setResult(next);
-        options.onGraded?.(mode, next.status);
+        options.onGraded?.(mode, next.status, context);
       }
       // Grading already succeeded. A failed progress refresh must not turn an
       // accepted submission into an execution error or hide its result.

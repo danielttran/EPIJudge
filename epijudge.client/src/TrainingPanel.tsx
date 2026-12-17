@@ -156,7 +156,7 @@ export function TrainingPanel({
               {current.submissions} graded attempts · {current.successes} independent days{' '}
               {current.last && ' · ' + current.last}{' '}
               {current.language &&
-                ' · ' + current.language + ' · ' + Math.ceil(current.seconds / 60) + ' min'}
+                ' · ' + current.language + ' · ' + Math.ceil(current.seconds / 60) + ' active min'}
               {current.due && ' · Next review ' + current.due}
             </p>
             <label>

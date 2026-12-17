@@ -142,3 +142,24 @@ export function resume(): Interview | null {
     return null;
   }
 }
+
+// Track time on the selected exercise. The interview deadline always uses wall time.
+export class PracticeClock {
+  private elapsed = 0;
+  private last: number | null = null;
+
+  constructor(start: number, visible: boolean, previousSeconds = 0) {
+    this.last = visible ? start : null;
+    this.elapsed = previousSeconds * 1000;
+  }
+
+  seconds(now: number) {
+    const active = this.last === null ? 0 : Math.max(0, Math.min(now - this.last, 60000));
+    return Math.min(31536000, Math.floor((this.elapsed + active) / 1000));
+  }
+
+  update(now: number, visible: boolean) {
+    if (this.last !== null) this.elapsed += Math.max(0, Math.min(now - this.last, 60000));
+    this.last = visible ? now : null;
+  }
+}

@@ -22,9 +22,16 @@ The first local Python pass on Windows accepted 460 solutions. Focused reruns ac
 
 The [HTTP pilot](scripts/verify_grading.py) exercised 20 problem/language combinations with real submissions, starters, incorrect code, custom checks, history and progress. The Python checks additionally cover occupied ports, successful Run, 32-bit wraparound, constant output, whitespace and punctuation. The [testing guide](TESTING.md#grading-suites) lists reproduction steps.
 
-The practice interface now includes filtered review, provisional difficulty, saved notes and confidence, a timed scratch editor, debrief and review scheduling. Custom inputs and public debugging examples cover the four pilots. Elapsed time includes idle time. The most recent scratch draft lives in the current browser tab.
+The practice interface includes filtered review, provisional difficulty, saved notes and confidence, a timed scratch editor, debrief and review scheduling. Custom inputs and public debugging examples cover the four pilots. Activity pauses when the window is hidden, unfocused or idle for more than one minute. New history entries retain active seconds and assistance details. The Solution tab shows the interview reflection beside the published complexity. The most recent scratch draft lives in the current browser tab.
 
-**Open release checks.** Run the complete solution and starter matrices on the same revision, review alternatives and plausible wrong implementations for each remaining contract, and check the interview flow in a browser. Further work includes measuring active time, expanding independent oracles, durable per-attempt assistance details and showing reference complexity alongside the debrief. Use the criteria below to track what remains.
+### Follow-up review
+
+- Added positive and deliberately incorrect callable checks in all five languages for signed decimal formatting, partition node identity and list-to-tree balance. Updated the affected grading versions.
+- Made the Interview Cake audit call the runner directly so a signature change is caught at compile time. Updated the catalog provenance check and browser assertions for Run results.
+- Extended the [negative checks](TESTING.md#grading-suites) to every collection. Exercise-specific controls, altered worker observations and stale-result comparisons are tracked separately. For Collatz, inspect the algorithm manually because all supplied test answers are true.
+- Added a Chromium test that starts a mock, edits and reloads the scratch draft, checks that answers stay hidden and compares the saved reflection with the reference after ending.
+
+**Release evidence.** Use the matching GitHub Actions run for the revision under review. Sections 4 and 5 retain the stronger targets, including individually authored wrong programs in every language and independent oracles for more contracts. A negative comparator check alone cannot establish those targets.
 
 ## Delivery order
 

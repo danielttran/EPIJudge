@@ -156,12 +156,32 @@ if(args.Contains("boundaries")||walkthroughs)
     finally{Directory.Delete(temporaryRoot,true);}
     Console.WriteLine($"Completed {rows.Count} boundary question/language executions; {failures} failures.");return failures==0?0:1;
 }
-var liveRunner=new SubmissionRunner(root);
+string? rejectedControl = null;
+void CheckObservation(CtciStagingDefinition definition, TestCase test, JsonElement observed)
+{
+    // Keep the actual worker's observations, changing just one contract property.
+    var invalid = System.Text.Json.Nodes.JsonNode.Parse(observed.GetRawText())!.AsObject();
+    if (definition.Batch == 2)
+    {
+        // Omit an original node. On an empty list, introduce a foreign node.
+        var nodes = invalid["after"]!.AsArray();
+        if (nodes.Count > 0) nodes.RemoveAt(nodes.Count - 1);
+        else nodes.Add(new System.Text.Json.Nodes.JsonArray(0, null));
+    }
+    else if (invalid.ContainsKey("uniformOk")) invalid["uniformOk"] = false;
+    else if (invalid.ContainsKey("mutationOk")) invalid["mutationOk"] = false;
+    else throw new InvalidDataException($"Missing observation control for {definition.Id}.");
+    rejectedControl = CtciStagingGrader.FailureReason(definition, test, JsonSerializer.SerializeToElement(invalid));
+    if (rejectedControl is null || rejectedControl.Contains("incomplete or invalid result"))
+        throw new InvalidDataException($"The validator failed to reject the altered observation for {definition.Id}.");
+}
+var liveRunner=new SubmissionRunner(root) { AuditObservation = starters ? null : CheckObservation };
 foreach(var problem in catalog.Problems.Where(p=>(chosen is null||chosen.Contains(p.Id))&&(selectedCollection is null||p.Collection==selectedCollection)))
 foreach(var language in languages.Where(l=>selectedLanguage is null||l==selectedLanguage))
 {
     var entry=manifest.Entries.Single(e=>e.ProblemId==problem.Id&&e.Language==language);
     var codePath=Path.Combine(root,entry.CodePath);var notesPath=Path.Combine(root,entry.NotesPath);
+    rejectedControl = null;
     SubmissionResult? result=null;string? failure=null;var code="";
     try
     {
@@ -187,11 +207,13 @@ foreach(var language in languages.Where(l=>selectedLanguage is null||l==selected
             ? result is {Status:"Wrong answer" or "Runtime error",Cases.Count:>0} && result.Passed < total
             : result?.Status=="Accepted"&&result.Passed==total;
         if(!successStatus||result?.Total!=total)failure=result?.Diagnostics??JsonSerializer.Serialize(result);
+        else if (!starters && problem.Collection == "ctci6" && rejectedControl is null)
+            failure = "Missing negative observation check.";
     }
     catch(Exception ex){failure=ex.ToString();}
     var success=failure is null;if(!success)failures++;
     var corpus=problem.Collection is "blind75" or "interviewcake" or "ctci6"?Path.Combine(root,problem.Collection,"cases",problem.Id+".json"):Path.Combine(root,"test_data",problem.Id+".tsv");
-    rows.Add(new{problemId=problem.Id,collection=problem.Collection,language,success,displayedEmbeddedCode=!files,codeFormat=callable?CallableCodeCatalog.CallableFormat:CallableCodeCatalog.LegacyFormat,role=starters?"starter":"solution",codeSha256=Sha(code),composedCodeSha256=Sha(PrepareCode(problem,language,code).Code),notesSha256=File.Exists(notesPath)?FileSha(notesPath):null,corpusSha256=FileSha(corpus),harnessSha256=Sha(Harness(problem,language)),result,failure});
+    rows.Add(new{problemId=problem.Id,collection=problem.Collection,language,success,rejectedControl,gradingVersion=GradingCases.Version(problem.Id),displayedEmbeddedCode=!files,codeFormat=callable?CallableCodeCatalog.CallableFormat:CallableCodeCatalog.LegacyFormat,role=starters?"starter":"solution",codeSha256=Sha(code),composedCodeSha256=Sha(PrepareCode(problem,language,code).Code),notesSha256=File.Exists(notesPath)?FileSha(notesPath):null,corpusSha256=FileSha(corpus),harnessSha256=Sha(Harness(problem,language)),result,failure});
     File.WriteAllText(Path.Combine(artifactRoot,"solutions-audit-"+reportName+".json"),JsonSerializer.Serialize(new{schemaVersion=2,sourceHashes,executions=rows},json)+"\n");
     Console.WriteLine($"{(success?"PASS":"FAIL")} {language} {problem.Id} {result?.Status} {result?.Passed}/{result?.Total}");if(failure is not null)Console.WriteLine(failure);
 }

@@ -42,9 +42,22 @@ def linked_to_list(l):
 @enable_executor_hook
 def list_pivoting_wrapper(executor, l, x):
     original = linked_to_list(l)
+    nodes = {}
+    node = l
+    while node is not None:
+        nodes[id(node)] = (node, node.data)
+        node = node.next
 
     l = executor.run(functools.partial(list_pivoting, l, x))
 
+    node = l
+    while node is not None:
+        saved = nodes.pop(id(node), None)
+        if saved is None or saved[1] != node.data:
+            raise TestFailure('Reuse each original node with its original value')
+        node = node.next
+    if nodes:
+        raise TestFailure('Missing original nodes')
     pivoted = linked_to_list(l)
     mode = -1
     for i in pivoted:

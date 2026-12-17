@@ -53,7 +53,7 @@ public class SortedListToBst {
     if (!it.hasNext()) {
       throw new TestFailure("Too few values in the tree");
     }
-    if (it.next() != tree.data) {
+    if (!it.next().equals(tree.data)) {
       throw new TestFailure("Unexpected value");
     }
 
@@ -72,9 +72,24 @@ public class SortedListToBst {
         inputList.next.prev = inputList;
       }
     }
+    var originals = new java.util.IdentityHashMap<DoublyListNode<Integer>, Integer>();
+    for (var n = inputList; n != null; n = n.next) originals.put(n, n.data);
     final DoublyListNode<Integer> finalList = inputList;
     inputList = executor.run(() -> buildBSTFromSortedList(finalList, l.size()));
 
+    class CheckTree {
+      int height(DoublyListNode<Integer> node, int depth) throws TestFailure {
+        if (node == null) return 0;
+        Integer value = originals.remove(node);
+        if (depth >= 64 || value == null || !value.equals(node.data))
+          throw new TestFailure("Reuse each original node with its original value");
+        int left = height(node.prev, depth + 1), right = height(node.next, depth + 1);
+        if (Math.abs(left - right) > 1) throw new TestFailure("Balance each subtree");
+        return 1 + Math.max(left, right);
+      }
+    }
+    new CheckTree().height(inputList, 0);
+    if (!originals.isEmpty()) throw new TestFailure("Missing original nodes");
     Iterator<Integer> current = l.iterator();
     compareVectorAndTree(inputList, current);
     if (current.hasNext()) {

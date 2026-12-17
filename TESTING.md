@@ -82,7 +82,7 @@ a per-run TSV. The isolated walkthrough and boundary audits opt out of the merge
 
 After editing base corpora or boundary fixtures, run `python scripts/grading_cases.py`,
 review the generated diff, and rebuild. The suite version hashes the base content,
-selection and additional cases. Increment the version prefix in `GradingCases.Version`
+selection and additional cases. Increment the affected problem's revision in `GradingCases.Version`
 when changing validator semantics. Stale or incomplete corpora must fail closed.
 
 ```powershell
@@ -100,7 +100,22 @@ has a correct answer, an unfinished starter, a plausible wrong implementation an
 a handpicked custom input. The jobs check actual verdicts, visible and hidden
 data, history and grading versions. Full matrix CI requires every displayed
 solution to pass and every unfinished starter to fail after reaching real cases.
+The HTTP checks also submit correct and faulty decimal conversions, list partitions
+and balanced search trees in each language.
+
 Starter rejection alone cannot establish a validator's ability to catch subtle bugs.
+The following checks exercise different parts of the grading process.
+
+- WebAudit exercises 39 custom EPI adapters with faulty C# fixtures. For the other
+  179 exercises it checks whether the comparator distinguishes a real answer from
+  a stale answer for another input. Collatz is the exception. The audit verifies
+  rejection of false, but all supplied answers are true, so review the algorithm manually.
+- The CtCI solution audit alters one property of a successful worker observation
+  for each problem and language, then requires the validator to reject it. The
+  evidence checker requires the resulting `rejectedControl` record.
+- Blind 75 and Interview Cake run executable incorrect fixtures. Comparator and
+  observation checks elsewhere do not establish equivalent coverage of wrong programs.
+
 Keep the [review plan](GRADER-AND-PRACTICE-PLAN.md) as the baseline for additional
 negative controls, alternative valid outputs and specialist validators.
 

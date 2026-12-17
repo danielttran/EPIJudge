@@ -1,4 +1,5 @@
 #include <iterator>
+#include <unordered_map>
 #include <memory>
 #include <vector>
 
@@ -70,10 +71,27 @@ void BuildBSTFromSortedDoublyListWrapper(TimedExecutor& executor,
     }
   }
 
+  std::unordered_map<shared_ptr<ListNode<int>>, int> originals;
+  for (auto node = input_list; node; node = node->next)
+    originals.emplace(node, node->data);
+
   input_list = executor.Run([&] {
     return BuildBSTFromSortedDoublyList(input_list, static_cast<int>(l.size()));
   });
 
+  auto validate = [&](auto&& self, const shared_ptr<ListNode<int>>& node, int depth) -> int {
+    if (!node) return 0;
+    auto saved = originals.find(node);
+    if (depth >= 64 || saved == originals.end() || saved->second != node->data)
+      throw TestFailure("Reuse each original node with its original value");
+    originals.erase(saved);
+    int left = self(self, node->prev, depth + 1);
+    int right = self(self, node->next, depth + 1);
+    if (left > right + 1 || right > left + 1) throw TestFailure("Balance each subtree");
+    return 1 + (left > right ? left : right);
+  };
+  validate(validate, input_list, 0);
+  if (!originals.empty()) throw TestFailure("Missing original nodes");
   auto current = begin(l);
   CompareVectorAndTree(input_list, current, end(l));
   if (current != end(l)) {

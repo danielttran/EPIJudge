@@ -11,7 +11,15 @@ import { HistoryPanel } from './HistoryPanel';
 import { EmptyState } from './EmptyState';
 import { SolutionPanel } from './SolutionPanel';
 import { CustomCheck, Timer, TrainingPanel } from './TrainingPanel';
-import { rating, recordResult, resume, reviewFor, saveReview, type Interview } from './training';
+import {
+  PracticeClock,
+  rating,
+  recordResult,
+  resume,
+  reviewFor,
+  saveReview,
+  type Interview,
+} from './training';
 import { ProblemHints } from './ProblemHints';
 import { patternTags } from './problemGuidance';
 import { LanguageSelect } from './LanguageSelect';
@@ -130,19 +138,56 @@ export default function App() {
       .filter((p) => p.status === 'solved')
       .map((p) => p.problemId),
   );
-  const started = useRef(Date.now());
+  const clock = useRef(new PracticeClock(performance.now(), false));
   useEffect(() => {
-    started.current = Date.now();
-  }, [selected, language, !!interview]);
-  // Browsing a solution is read-only. Commit assistance with a graded attempt.
-  const viewed = useRef(new Set<string>());
-  const markAssisted = () => {
-    if (problem) viewed.current.add(problem.id);
-  };
+    if (isLearn || !problem?.id) return;
+    const key = interview ? 'epi:interview-time:' + interview.start : '';
+    let previous = 0;
+    try {
+      if (key) previous = Number(sessionStorage.getItem(key)) || 0;
+    } catch {
+      /* Active time still works within this page. */
+    }
+    const visible = () => !window.document.hidden && window.document.hasFocus();
+    const timer = new PracticeClock(performance.now(), visible(), previous);
+    clock.current = timer;
+    const update = () => timer.update(performance.now(), visible());
+    const checkpoint = () => {
+      timer.update(performance.now(), false);
+      try {
+        if (key) sessionStorage.setItem(key, String(timer.seconds(performance.now())));
+      } catch {
+        /* Storage is optional. */
+      }
+    };
+    const events = ['pointerdown', 'keydown', 'wheel', 'focus', 'pageshow'];
+    events.forEach((name) => window.addEventListener(name, update, { passive: true }));
+    window.addEventListener('blur', checkpoint);
+    window.addEventListener('pagehide', checkpoint);
+    window.document.addEventListener('visibilitychange', update);
+    return () => {
+      events.forEach((name) => window.removeEventListener(name, update));
+      window.removeEventListener('blur', checkpoint);
+      window.removeEventListener('pagehide', checkpoint);
+      window.document.removeEventListener('visibilitychange', update);
+    };
+  }, [problem?.id, language, interview?.start, isLearn]);
+
+  // Browsing is read-only. Snapshot help and time at the moment grading starts.
+  const solutionsSeen = useRef(new Set<string>());
+  const hintsSeen = useRef(new Map<string, number>());
   useEffect(() => {
-    if (!interview && problemTab === 'solution' && !isLearn) markAssisted();
-  }, [problemTab, problem?.id, practice.ready, isLearn]);
+    if (!interview && problem && problemTab === 'solution' && !isLearn)
+      solutionsSeen.current.add(problem.id);
+  }, [problemTab, problem?.id, isLearn, interview?.start]);
   function changeInterview(value: Interview | null) {
+    if (interview && !value) {
+      try {
+        sessionStorage.removeItem('epi:interview-time:' + interview.start);
+      } catch {
+        /* optional */
+      }
+    }
     if (!interview || !value) {
       setProblemTab('description');
       setTab('results');
@@ -297,7 +342,13 @@ export default function App() {
     },
     onCompleted: () => setHistoryVersion((value) => value + 1),
     sessionId: interview?.start,
-    onGraded: (mode, status) => {
+    attemptContext: () => ({
+      activeSeconds: clock.current.seconds(performance.now()),
+      hintsViewed: interview ? 0 : (hintsSeen.current.get(selected) ?? 0),
+      solutionViewed: !interview && solutionsSeen.current.has(selected),
+      interview: !!interview,
+    }),
+    onGraded: (mode, status, context) => {
       if (
         mode === 'submit' &&
         problem &&
@@ -315,11 +366,11 @@ export default function App() {
           recordResult(
             {
               ...reviewFor(practice, problem.id),
-              assisted: !interview && viewed.current.has(problem.id),
+              assisted: !!context?.solutionViewed || !!context?.hintsViewed,
             },
             status === 'Accepted',
             language,
-            Math.floor((Date.now() - (interview?.start ?? started.current)) / 1000),
+            context?.activeSeconds ?? 0,
           ),
         );
     },
@@ -771,7 +822,12 @@ export default function App() {
                         <ProblemHints
                           key={problem.id}
                           problemId={problem.id}
-                          onReveal={markAssisted}
+                          onReveal={(count) =>
+                            hintsSeen.current.set(
+                              problem.id,
+                              Math.max(count, hintsSeen.current.get(problem.id) ?? 0),
+                            )
+                          }
                         />
                       </>
                     )}
@@ -795,6 +851,7 @@ export default function App() {
                       save('epi:solution-language', value);
                     }}
                     example={problem.examples[0]}
+                    reflection={reviewFor(practice, problem.id).reflection}
                   />
                 )}
               </div>
@@ -859,7 +916,9 @@ export default function App() {
                     <option value="callable-v1">Function / class</option>
                     <option value="legacy-v1">Full program (compatibility)</option>
                   </select>
-                  <span>Autosaved on this computer</span>
+                  <span>
+                    {interview ? 'Scratch draft in this tab' : 'Autosaved on this computer'}
+                  </span>
                 </div>
                 {codeFormat === 'legacy-v1' && (
                   <p className="code-format-notice">

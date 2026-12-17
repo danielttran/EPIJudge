@@ -33,7 +33,7 @@ public class StringIntegerInterconversion {
 
   @EpiTest(testDataFile = "string_integer_interconversion.tsv")
   public static void wrapper(int x, String s) throws TestFailure {
-    if (Integer.parseInt(intToString(x)) != x) {
+    if (!Integer.toString(x).equals(intToString(x))) {
       throw new TestFailure("Int to string conversion failed");
     }
     if (stringToInt(s) != x) {

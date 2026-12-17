@@ -187,6 +187,43 @@ public class LruFixture
 }
 public sealed class BrokenFixture : AlgorithmFixture
 {
+    public new int FindMissingElement(List<int> values) => values.Count == 0 ? 0 : values.Min();
+    public new void EvenOdd(List<int> values) => values.Sort((a,b) => (b & 1).CompareTo(a & 1));
+    public new void DutchFlagPartition(int index, List<int> values) => values.Sort((a,b) => b.CompareTo(a));
+    public new void GroupByAge(List<(int Age,string Name)> people) => people.Sort((a,b) => string.CompareOrdinal(a.Name,b.Name));
+    public new List<int> GrayCode(int bits) => Enumerable.Range(0, 1 << bits).ToList();
+    public new List<List<int>> ComputeTowerHanoi(int rings) => base.ComputeTowerHanoi(rings).Skip(1).ToList();
+    public new bool ValidPlacementExists(List<int> first,List<int> second) =>
+        first.Order().Zip(second.Order()).All(x => x.First <= x.Second);
+    public new List<string> DecomposeIntoDictionaryWords(string domain,HashSet<string> dictionary) =>
+        base.DecomposeIntoDictionaryWords(domain,dictionary).Skip(1).ToList();
+    public new int SearchEntryEqualToItsIndex(List<int> values) => base.SearchEntryEqualToItsIndex(values) + 1;
+    public new int FindAmpleCity(List<int> gallons,List<int> distances) => (base.FindAmpleCity(gallons,distances) + 1) % gallons.Count;
+    public new string Encoding(string text) => base.Encoding(text.Length == 0 ? text : text[..^1]);
+    public new string IntToString(int value) => value >= 0 ? "+" + base.IntToString(value) : base.IntToString(value);
+    public new ListNode<int>? HasCycle(ListNode<int>? head) => base.HasCycle(head)?.Next;
+    public new ListNode<int>? OverlappingLists(ListNode<int>? first,ListNode<int>? second)
+    {
+        var node = base.OverlappingLists(first,second);
+        return node is null ? null : new ListNode<int>(node.Data);
+    }
+    public new BinaryTreeNode<int>? BuildBstFromSortedDoublyList(BinaryTreeNode<int>? head,int count)
+    {
+        for (var node = head; node is not null; node = node.Right) node.Left = null;
+        return head;
+    }
+    public new BinaryTreeNode<int>? BuildMinHeightBstFromSortedArray(List<int> values) =>
+        base.BuildMinHeightBstFromSortedArray(values.Skip(1).ToList());
+    public new BinaryTreeNode<int>? BstToDoublyLinkedList(BinaryTreeNode<int>? tree) => base.BstToDoublyLinkedList(tree)?.Right;
+    public new void ConstructRightSibling(BinaryTreeNode<int>? root)
+    {
+        base.ConstructRightSibling(root);
+        if (root is not null) root.Left = null;
+    }
+    public new (int,int) FindSmallestSubarrayCoveringSet(List<string> paragraph,HashSet<string> keywords) =>
+        (0,paragraph.Count - 1);
+    public new (int,int) FindSmallestSequentiallyCoveringSubset(List<string> paragraph,List<string> keywords) =>
+        (0,paragraph.Count - 1);
     public override ListNode<int>? ListPivoting(ListNode<int>? head,int pivot) { for(var node=head;node is not null;node=node.Next)node.Data=0;return head; }
     public override PostingListNode? CopyPostingsList(PostingListNode? head)=>head;
     public override GraphVertex CloneGraph(GraphVertex graph)=>graph;
@@ -208,4 +245,21 @@ public sealed class MutatingPostingFixture : AlgorithmFixture
         for(var node=head;node is not null;node=node.Next)node.Order+=100;
         return base.CopyPostingsList(head);
     }
+}
+
+public sealed class ForgetfulCredits : CreditsFixture
+{
+    public new void AddAll(int amount) { }
+}
+public sealed class ForgetfulLru : LruFixture
+{
+    public new int Lookup(int key) => base.Lookup(key) < 0 ? 0 : base.Lookup(key);
+}
+public sealed class WrongQueue : QueueFixture
+{
+    public new int Dequeue() => unchecked(base.Dequeue() + 1);
+}
+public sealed class WrongStack : StackFixture
+{
+    public new int Pop() => unchecked(base.Pop() + 1);
 }

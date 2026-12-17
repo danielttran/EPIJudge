@@ -55,10 +55,18 @@ public class PivotList {
                                          ListNode<Integer> l, int x)
       throws Exception {
     List<Integer> original = linkedToList(l);
+    var nodes = new java.util.IdentityHashMap<ListNode<Integer>, Integer>();
+    for (var node = l; node != null; node = node.next) nodes.put(node, node.data);
 
     final ListNode<Integer> finalL = l;
     l = executor.run(() -> listPivoting(finalL, x));
 
+    for (var node = l; node != null; node = node.next) {
+      Integer saved = nodes.remove(node);
+      if (saved == null || !saved.equals(node.data))
+        throw new TestFailure("Reuse each original node with its original value");
+    }
+    if (!nodes.isEmpty()) throw new TestFailure("Missing original nodes");
     List<Integer> pivoted = linkedToList(l);
 
     int mode = -1;
