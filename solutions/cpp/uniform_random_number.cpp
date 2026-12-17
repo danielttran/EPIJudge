@@ -62,11 +62,44 @@ std::size_t CountRepeatedUniformWindows(
   }
   return repeated;
 }
+// With few disjoint birthday windows the overlap makes their hit rate
+// unreliable. Match the Python checker: count equal pairs, then test both
+// low bits and equal-sized regions of the largest multiple-of-eight prefix.
+bool CheckSparseUniformity(const std::vector<std::uint64_t>& sequence,
+                           std::uint64_t outcomes) {
+  std::unordered_map<std::uint64_t, int> counts;
+  std::vector<int> residues, regions;
+  const auto width = outcomes / 8;
+  double collisions = 0;
+  for (auto offset : sequence) {
+    collisions += counts[offset]++;
+    if (offset < width * 8) {
+      residues.push_back(static_cast<int>(offset % 8));
+      regions.push_back(static_cast<int>(offset / width));
+    }
+  }
+  const double pairs = 0.5 * sequence.size() * (sequence.size() - 1);
+  const double error = collisions * outcomes - pairs;
+  if (error * error > 100.0 * pairs * (outcomes - 1) ||
+      residues.size() < sequence.size() / 2)
+    return false;
+  using namespace test_framework::random_sequence_checker;
+  for (const auto* bins : {&residues, &regions}) {
+    if (!CheckFrequencies(*bins, 8, 0.01) ||
+        !CheckPairsFrequencies(*bins, 8, 0.01) ||
+        !CheckTriplesFrequencies(*bins, 8, 0.01))
+      return false;
+  }
+  return true;
+}
+
 bool CheckUniformBirthdaySpacings(const std::vector<std::uint64_t>& sequence,
                                   std::uint64_t outcomes) {
   if (outcomes == 0 || outcomes > (std::uint64_t{1} << 32)) return false;
   std::size_t width = static_cast<std::size_t>(std::ceil(
       std::sqrt(std::log(2.0) * 2.0 * static_cast<double>(outcomes))));
+  if (outcomes >= 8 && sequence.size() / width < 1000)
+    return CheckSparseUniformity(sequence, outcomes);
   if (width > sequence.size()) return true;
   std::size_t possible_windows = sequence.size() - width + 1;
   if (possible_windows < 1000) return true;

@@ -60,6 +60,23 @@ def wrong(starter, pid, language):
 # Change one property of a working implementation, preserving its normal behavior
 # on other inputs. The substituted answer must execute, then fail a real case.
 CONTRACT_FAULTS = {
+    # Truncate the full signed range to 31 bits while sampling smaller intervals correctly.
+    "uniform_random_number": (
+        (
+            "    outcomes =",
+            "    if upper_bound - lower_bound == 2**32 - 1: upper_bound = -1\n    outcomes =",
+        ),
+        ("const range =", "if (upper - lower === 2**32 - 1) upper = -1; const range ="),
+        (
+            "long outcomes =",
+            "if ((long)upperBound - lowerBound == 4294967295L) upperBound = -1; long outcomes =",
+        ),
+        (
+            "unsigned bits =",
+            "if (outcomes == (1ULL << 32)) outcomes /= 2; unsigned bits =",
+        ),
+        ("int bits =", "if (range == (1UL << 32)) range /= 2; int bits ="),
+    ),
     "string_integer_interconversion": (
         ("is_negative = False", 'if x == 0: return "00"\n    is_negative = False'),
         ("const negative =", 'if (value === 0) return "00"; const negative ='),

@@ -219,12 +219,16 @@ function randomBatch(id, args, call) {
   const k = id === 'offline_sampling' ? args[0] : ['online_sampling', 'random_subset'].includes(id) ? args[1] : n;
   const lower = args[0], upper = args[1];
   const outcomes = id === 'uniform_random_number' ? upper - lower + 1 : id === 'random_permutation' ? factorial(n) : id === 'nonuniform_random_number' ? values.length : choose(n, k);
+  const sparse = id === 'uniform_random_number' && outcomes >= 8 &&
+    samples / Math.ceil(Math.sqrt(2 * Math.LN2 * outcomes)) < 1000;
   const labels = new Map(), sequence = [];
   for (let i = 0; i < samples; i++) {
     let label;
     if (id === 'uniform_random_number') {
       const x = call('uniformRandom', lower, upper);
-      check(Number.isInteger(x) && x >= lower && x <= upper, 'Random value is outside the inclusive bounds.'); label = String(x);
+      check(Number.isInteger(x) && x >= lower && x <= upper, 'Random value is outside the inclusive bounds.');
+      if (sparse) { sequence.push(x - lower); continue; }
+      label = String(x);
     } else if (id === 'nonuniform_random_number') {
       const x = call('nonuniformRandomNumberGeneration', values.slice(), probabilities.slice()), index = values.indexOf(x);
       check(index >= 0 && probabilities[index] > 0, 'Return one of the positive-probability values.'); label = String(index);
@@ -251,6 +255,25 @@ function randomBatch(id, args, call) {
       return Math.abs(observed - expected) <= Math.max(25, 6 * Math.sqrt(expected * (1 - p)));
     });
   }
+  if (!sparse) return frequencies(sequence, outcomes);
+  // Match the Python collision bound and project the largest complete
+  // multiple-of-eight prefix onto low bits and equal-sized regions.
+  const counts = new Map(), residues = [], regions = [];
+  const width = Math.floor(outcomes / 8);
+  let collisions = 0;
+  for (const offset of sequence) {
+    const previous = counts.get(offset) ?? 0;
+    collisions += previous;
+    counts.set(offset, previous + 1);
+    if (offset >= 8 * width) continue;
+    residues.push(offset % 8);
+    regions.push(Math.floor(offset / width));
+  }
+  const pairs = samples * (samples - 1) / 2;
+  return (collisions * outcomes - pairs) ** 2 <= 100 * pairs * (outcomes - 1) &&
+    residues.length >= samples / 2 && frequencies(residues, 8) && frequencies(regions, 8);
+}
+function frequencies(sequence, outcomes) {
   if (!frequency(sequence, outcomes)) return false;
   if (!frequency(sequence.slice(1).map((value, i) => sequence[i] + ',' + value), outcomes * outcomes)) return false;
   return frequency(sequence.slice(2).map((value, i) => sequence[i] + ',' + sequence[i + 1] + ',' + value), outcomes ** 3);

@@ -654,7 +654,11 @@ def matrix_evidence(root, expected, source_hashes):
             or row.get("codeFormat") != FORMAT
         ):
             errors.append("not exact displayed embedded callable code")
-        if key[2] == "solution" and target["collection"] == "ctci6" and not row.get("rejectedControl"):
+        if (
+            key[2] == "solution"
+            and target["collection"] == "ctci6"
+            and not row.get("rejectedControl")
+        ):
             errors.append("CtCI observation control missing")
         if row.get("collection") != target["collection"]:
             errors.append("collection differs")

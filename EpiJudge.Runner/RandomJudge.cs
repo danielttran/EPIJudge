@@ -30,6 +30,9 @@ internal static class RandomJudge
             "nonuniform_random_number" => values.Count,
             _ => Choose(n, k)
         };
+        bool sparse = id == "uniform_random_number" && outcomes >= 8 &&
+            Samples / Math.Ceiling(Math.Sqrt(2 * Math.Log(2) * outcomes)) < 1000;
+        var offsets = sparse ? new long[Samples] : null;
         var labels = new Dictionary<string,int>();
         var sequence = new int[Samples];
         for (int i = 0; i < Samples; i++)
@@ -38,7 +41,9 @@ internal static class RandomJudge
             if (id == "uniform_random_number")
             {
                 int x = s.UniformRandom(lower, upper);
-                Require(x >= lower && x <= upper); label = x.ToString();
+                Require(x >= lower && x <= upper);
+                if (offsets != null) { offsets[i] = (long)x - lower; continue; }
+                label = x.ToString();
             }
             else if (id == "nonuniform_random_number")
             {
@@ -75,6 +80,36 @@ internal static class RandomJudge
             }
             return true;
         }
+        if (offsets != null) return SparseUniformity(offsets, (long)outcomes);
+        return Frequencies(sequence, outcomes);
+    }
+
+    // Test collisions, low bits and equal-sized regions when individual
+    // outcomes are too rare to check. See the Python uniform number wrapper.
+    private static bool SparseUniformity(long[] offsets, long outcomes)
+    {
+        var counts = new Dictionary<long, int>();
+        double collisions = 0;
+        long width = outcomes / 8;
+        var residues = new List<int>();
+        var regions = new List<int>();
+        foreach (long offset in offsets)
+        {
+            int previous = counts.GetValueOrDefault(offset);
+            collisions += previous;
+            counts[offset] = previous + 1;
+            if (offset >= 8 * width) continue;
+            residues.Add((int)(offset % 8));
+            regions.Add((int)(offset / width));
+        }
+        double pairs = 0.5 * offsets.Length * (offsets.Length - 1);
+        double error = collisions * outcomes - pairs;
+        return error * error <= 100 * pairs * (outcomes - 1) && residues.Count >= offsets.Length / 2
+            && Frequencies(residues.ToArray(), 8) && Frequencies(regions.ToArray(), 8);
+    }
+
+    private static bool Frequencies(int[] sequence, double outcomes)
+    {
         if (!Frequency(sequence, outcomes)) return false;
         if (!Frequency(sequence.Zip(sequence.Skip(1), (x,y) => (x,y)), outcomes*outcomes)) return false;
         if (!Frequency(Enumerable.Range(0, sequence.Length-2).Select(i => (sequence[i],sequence[i+1],sequence[i+2])), outcomes*outcomes*outcomes)) return false;

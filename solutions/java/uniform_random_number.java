@@ -100,8 +100,39 @@ public class UniformRandomNumber {
     return repeatedWindows;
   }
 
+  // Match the Python collision bound and two uniform projections when
+  // there are too few disjoint windows for a reliable birthday test.
+  private static boolean sparseUniformity(long[] values, long outcomes) {
+    Map<Long, Integer> counts = new HashMap<>();
+    double collisions = 0;
+    long width = outcomes / 8;
+    int retained = 0;
+    for (long value : values) {
+      collisions += counts.merge(value, 1, Integer::sum) - 1;
+      if (value < 8 * width) retained++;
+    }
+    double pairs = 0.5 * values.length * (values.length - 1);
+    double error = collisions * outcomes - pairs;
+    if (error * error > 100.0 * pairs * (outcomes - 1) || retained < values.length / 2)
+      return false;
+    long[] residues = new long[retained], regions = new long[retained];
+    int index = 0;
+    for (long value : values) {
+      if (value >= 8 * width) continue;
+      residues[index] = value % 8;
+      regions[index++] = value / width;
+    }
+    for (int order = 1; order <= 3; order++) {
+      if (!normalBins(residues, 8, order) || !normalBins(regions, 8, order))
+        return false;
+    }
+    return true;
+  }
+
   private static boolean birthdaySpacings(long[] values, long outcomes) {
     int width = (int) Math.ceil(Math.sqrt(Math.log(2.0) * 2.0 * (double) outcomes));
+    if (outcomes >= 8 && values.length / width < 1000)
+      return sparseUniformity(values, outcomes);
     int denominator = values.length - width + 1;
     if (denominator < 1000) return true;
     return countRepeatedWindows(values, width) >= 0.4 * denominator;

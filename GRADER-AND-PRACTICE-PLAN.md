@@ -26,7 +26,8 @@ The practice interface includes filtered review, provisional difficulty, saved n
 
 ### Follow-up review
 
-- Added positive and deliberately incorrect callable checks in all five languages for signed decimal formatting, partition node identity and list-to-tree balance. Updated the affected grading versions.
+- Added positive and deliberately incorrect callable checks in all five languages for signed decimal formatting, partition node identity, list-to-tree balance and sampling across the full signed integer range. Updated the affected grading versions.
+- Replaced the C++ and Java overlapping-window threshold on sparse ranges after a correct full-range sampler failed in CI. All five graders check collisions and the distribution of low bits and equal-width regions. Random sampling still carries a statistical risk of error.
 - Made the Interview Cake audit call the runner directly so a signature change is caught at compile time. Updated the catalog provenance check and browser assertions for Run results.
 - Extended the [negative checks](TESTING.md#grading-suites) to every collection. Exercise-specific controls, altered worker observations and stale-result comparisons are tracked separately. For Collatz, inspect the algorithm manually because all supplied test answers are true.
 - Added a Chromium test that starts a mock, edits and reloads the scratch draft, checks that answers stay hidden and compares the saved reflection with the reference after ending.

@@ -29,7 +29,7 @@ public static class GradingCases
     public static int Visible(string id) => Data[id].Run.Length;
     public static string Version(string id)
     {
-        var revision = id is "string_integer_interconversion" or "sorted_list_to_bst" or "pivot_list" or "tree_right_sibling" ? 2 : 1;
+        var revision = id is "string_integer_interconversion" or "sorted_list_to_bst" or "pivot_list" or "tree_right_sibling" or "uniform_random_number" ? 2 : 1;
         return Hash(revision + ":" + JsonSerializer.Serialize(Data[id]));
     }
     private static string Hash(string s) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(s)));

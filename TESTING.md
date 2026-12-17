@@ -101,7 +101,7 @@ a handpicked custom input. The jobs check actual verdicts, visible and hidden
 data, history and grading versions. Full matrix CI requires every displayed
 solution to pass and every unfinished starter to fail after reaching real cases.
 The HTTP checks also submit correct and faulty decimal conversions, list partitions
-and balanced search trees in each language.
+balanced search trees and full-range random samplers in each language.
 
 Starter rejection alone cannot establish a validator's ability to catch subtle bugs.
 The following checks exercise different parts of the grading process.
