@@ -11,6 +11,7 @@ export type Problem = {
   constraints: string[];
   signature: string;
   testCount: number;
+  visibleCount?: number;
   starterCode: string;
   codeFormat?: CodeFormat;
   references?: CodeReference[];

@@ -212,6 +212,7 @@ def main():
     }
     if harnesses.keys() != entries.keys():
         raise ValueError("Compiled harness inventory is incomplete")
+    additional = json.loads((ROOT / "EpiJudge.Runner/grading-cases.json").read_text(encoding="utf-8"))
     accepted = {}
     for report_path in sorted(
         (ROOT / ".epi-runs").glob("solutions-audit-*.json"),
@@ -242,7 +243,7 @@ def main():
             if (
                 row["success"]
                 and result.get("Status") == "Accepted"
-                and result["Passed"] == entry["testCount"] == result["Total"]
+                and result["Passed"] == entry["testCount"] + len(additional[key[0]]["extra"]) == result["Total"]
             ):
                 accepted[key] = dict(row, report=report_path.name)
             else:

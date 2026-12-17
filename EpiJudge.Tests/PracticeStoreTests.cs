@@ -40,6 +40,26 @@ public sealed class PracticeStoreTests : IDisposable
     }
 
     [Fact]
+    public void OldSolvesSurviveReviewUpgradeAndCurrentAttemptsRoundTrip()
+    {
+        var store = CreateStore();
+        store.Import(new(1, [], [], ["count_bits"]));
+        Assert.True(Assert.Single(store.Progress()).EarlierVersion);
+        Assert.True(store.SaveDraft("count_bits", "review", new("{\"notes\":\"mind the sign\"}", 0)).Saved);
+        var attempt = store.BeginAttempt("count_bits", "python", "answer", "submit");
+        store.CompleteAttempt(attempt.Id, Result() with { GradingVersion = GradingCases.Version("count_bits") });
+        var backup = store.Export();
+        Assert.True(PracticeBackupValidator.Validate(backup, id => id == "count_bits"));
+        var destination = new PracticeStore(new PracticeDatabase(new ConfigurationBuilder().AddInMemoryCollection(
+            new Dictionary<string,string?> { ["Practice:DataDirectory"] = Path.Combine(directory, "v2") }).Build()));
+        destination.Import(backup);
+        destination.Import(backup);
+        Assert.False(Assert.Single(destination.Progress()).EarlierVersion);
+        Assert.Equal("review", Assert.Single(destination.Drafts()).Language);
+        Assert.Single(destination.History());
+    }
+
+    [Fact]
     public void EmptyDatabaseHasNoDraftsHistoryOrProgress()
     {
         var store = CreateStore();

@@ -69,7 +69,7 @@ internal static class Blind75CodecHarness
             case "python":
                 var pyEncode = tree ? "serialize" : "encode";
                 var pyDecode = tree ? "deserialize" : "decode";
-                source = source.Replace("def execute(raw):\n", $$"""
+                source = source.ReplaceLineEndings("\n").Replace("def execute(raw):\n", $$"""
                     def execute(raw):
                         with open('codec-phase.txt',encoding='utf-8') as phase_file: codec_phase=phase_file.read()
                         if codec_phase=='decode': return dump(user.Codec().{{pyDecode}}(raw[0]),OUTPUT)

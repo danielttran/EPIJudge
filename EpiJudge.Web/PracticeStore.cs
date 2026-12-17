@@ -106,14 +106,22 @@ public sealed class PracticeStore(PracticeDatabase database) : IAttemptStore
     {
         using var db = Open();
         using var command = Command(db, null, """
-            SELECT problem,language,mode,status FROM attempts WHERE status NOT IN ('Running','Not run')
-            UNION ALL SELECT problem,NULL,'submit','Accepted' FROM legacy_solved
+            SELECT problem,language,mode,status, CASE WHEN mode='submit' AND status='Accepted'
+                THEN json_extract(result,'$.gradingVersion') END FROM attempts WHERE status NOT IN ('Running','Not run')
+            UNION ALL SELECT problem,NULL,'submit','Accepted',NULL FROM legacy_solved
             """);
         using var reader = command.ExecuteReader();
         var entries = new List<ProgressEntry>();
+        var current = new HashSet<string>();
         while (reader.Read())
-            entries.Add(new(reader.GetString(0), reader.IsDBNull(1) ? null : reader.GetString(1), reader.GetString(2), reader.GetString(3)));
-        return PracticeProgress.Calculate(entries);
+        {
+            var problem = reader.GetString(0);
+            entries.Add(new(problem, reader.IsDBNull(1) ? null : reader.GetString(1), reader.GetString(2), reader.GetString(3)));
+            if (!reader.IsDBNull(4) && !current.Contains(problem) && reader.GetString(4) == GradingCases.Version(problem))
+                current.Add(problem);
+        }
+        return PracticeProgress.Calculate(entries).Select(p =>
+            p with { EarlierVersion = p.Status == "solved" && !current.Contains(p.ProblemId) }).ToArray();
     }
 
     private static void InsertAttempt(SqliteConnection db, SqliteTransaction? tx, SavedAttempt a)

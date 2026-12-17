@@ -33,7 +33,7 @@ foreach (var problem in epiProblems)
         var types = protocol.GetProperty("argumentTypes").EnumerateArray().Select(x => Resolve(x.GetString()!)).ToArray();
         var resultType = protocol.GetProperty("resultType").GetString()!;
         var tests = ProblemCatalog.LoadTests(root, problem.Id, false);
-        Require(tests.Count == problem.TestCount, $"Metadata count {problem.TestCount} differs from {tests.Count} rows.");
+        Require(tests.Count == GradingCases.Count(problem), $"Metadata count {problem.TestCount} differs from {tests.Count} rows.");
         foreach (var test in tests)
         {
             Require(test.Arguments.Length == types.Length, "Argument count mismatch.");
@@ -57,6 +57,8 @@ Check("Ordered and unordered comparisons", () => {
     Require(Equal(J("[[1,2],[3]]"),J("[[3],[2,1]]"),"nested"), "Nested sets should match.");
     Require(!Equal(J("[1,1]"),J("[1,2]"),"unordered"), "Multiplicities were ignored.");
     Require(Equal(J("1.25"),J("1.2500000001")), "Float tolerance failed.");
+    Require(!Equal(J("2147483647"),J("2147483647.5")), "Fraction accepted for integer.");
+    Require(Equal(J("1"),J("1.0")), "Equivalent number representations differ.");
     Require(!Equal(J("9007199254740992"),J("9007199254740993")), "Large integer precision lost.");
 });
 
@@ -126,7 +128,7 @@ Check("Real runner rejects invalid output when expected is false", () => {
     Directory.CreateDirectory(Path.Combine(fixtureRoot,"test_data"));
     File.WriteAllText(Path.Combine(fixtureRoot,"test_data","search_maze.tsv"),
         "array(array(int))\ttuple(int,int)\ttuple(int,int)\tbool\n[[0,1],[1,0]]\t[0,0]\t[1,1]\tfalse\n");
-    var runner=new SubmissionRunner(fixtureRoot);var maze=catalog.Find("search_maze")!;
+    var runner=new SubmissionRunner(fixtureRoot, fixtures: true);var maze=catalog.Find("search_maze")!;
     const string invalid="public class Solution { public List<(int,int)> SearchMaze(List<List<int>> maze,(int,int) start,(int,int) end) => [start,end]; }";
     const string valid="public class Solution { public List<(int,int)> SearchMaze(List<List<int>> maze,(int,int) start,(int,int) end) => []; }";
     var rejected=runner.RunAsync(maze,invalid,true,CancellationToken.None).GetAwaiter().GetResult();

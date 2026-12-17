@@ -10,6 +10,8 @@ type Options = {
   practice: { ready: boolean; flush(): Promise<void>; refresh(): Promise<void> };
   onStarted(): void;
   onCompleted(): void;
+  onGraded?(mode: 'run' | 'submit', status: string): void;
+  sessionId?: number;
   onRefreshError(message: string): void;
 };
 
@@ -20,7 +22,7 @@ export function useSubmission(options: Options) {
   const [busy, setBusy] = useState(false);
   const [activeMode, setActiveMode] = useState<'run' | 'submit'>('run');
   const busyRef = useRef(false);
-  const scope = `${problemId}:${language}`;
+  const scope = `${options.sessionId ?? 0}:${problemId}:${language}`;
   const currentScope = useRef(scope);
   currentScope.current = scope;
   const mounted = useRef(true);
@@ -64,7 +66,10 @@ export function useSubmission(options: Options) {
         );
       }
       const next: Result = await response.json();
-      if (isCurrent()) setResult(next);
+      if (isCurrent()) {
+        setResult(next);
+        options.onGraded?.(mode, next.status);
+      }
       // Grading already succeeded. A failed progress refresh must not turn an
       // accepted submission into an execution error or hide its result.
       try {

@@ -21,7 +21,7 @@ try
     foreach (var folder in new[] { "epi_judge_cpp", "epi_judge_java", "epi_judge_python" }) Copy(Path.Combine(root, folder), Path.Combine(temporary, folder));
     var problem = new ProblemCatalog().Find("adding_credits")!;
     var header = File.ReadLines(Path.Combine(root, "test_data/adding_credits.tsv")).First();
-    var runner = new SubmissionRunner(temporary);
+    var runner = new SubmissionRunner(temporary, fixtures: true);
     foreach (var language in languages)
     foreach (var (value, empty, accepted) in new[] { ("Nora", false, true), ("Zoe", false, true), ("Lower", false, false), ("Missing", false, false), ("", false, false), ("", true, true), ("Nora", true, false) })
     {

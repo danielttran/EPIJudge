@@ -42,9 +42,9 @@ foreach(var def in Blind75Catalog.Definitions.Where(d=>selected is null||selecte
         var result=await runner.RunAsync(problem,code,false,language,CancellationToken.None);
         var success=variant switch
         {
-            "starter"=>result?.Status is "Accepted" or "Wrong answer",
-            "correct"=>result?.Status=="Accepted"&&result.Passed==problem.TestCount,
-            _=>result?.Status=="Wrong answer"&&result.Passed<problem.TestCount
+            "starter"=>result?.Status is "Wrong answer" or "Runtime error",
+            "correct"=>result?.Status=="Accepted"&&result.Passed==GradingCases.Count(problem),
+            _=>result?.Status=="Wrong answer"&&result.Passed<GradingCases.Count(problem)
         };
         if(!success)failures++;
         var row=new{language,problem=problem.Id,variant,success,result,codeSha256=Sha(code),corpusSha256=Sha(File.ReadAllText(Path.Combine(root,"blind75","cases",def.Id+".json"))),harnessSha256=Sha((string)harnessMethod.Invoke(null,[def,language])!)};rows.Add(row);

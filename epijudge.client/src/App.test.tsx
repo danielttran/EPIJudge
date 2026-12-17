@@ -833,3 +833,43 @@ it('places progressive hints at the bottom of Description, not Solution, and pre
   fireEvent.click(screen.getByRole('tab', { name: 'Problem' }));
   expect(within(hints).getByRole('button', { name: 'Reveal next hint' })).toBeTruthy();
 });
+
+it('keeps interview scratch code apart from the learning draft and prevents spoilers', async () => {
+  sessionStorage.clear();
+  const editor = (await loaded()) as HTMLTextAreaElement;
+  fireEvent.change(editor, { target: { value: 'my learning draft' } });
+  fireEvent.click(screen.getByText('Practice tools'));
+  fireEvent.change(screen.getByLabelText('Difficulty'), { target: { value: 'Easy' } });
+  fireEvent.click(screen.getByText('Start interview'));
+  expect(screen.queryByRole('tab', { name: 'Solution' })).toBeNull();
+  expect(screen.queryByText('Reveal first hint')).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Toggle problem list' })).toBeNull();
+  expect(editor.value).toBe('csharp starter');
+  fireEvent.change(editor, { target: { value: 'interview only' } });
+  expect(JSON.parse(sessionStorage.getItem('epi:interview')!).code).toBe('interview only');
+  fireEvent.click(screen.getByText(/· Finish/));
+  fireEvent.change(screen.getByLabelText('Interview reflection'), {
+    target: { value: 'linear time' },
+  });
+  fireEvent.click(screen.getByText('End interview'));
+  expect(screen.getByRole('tab', { name: 'Solution' })).toBeTruthy();
+  expect(sessionStorage.getItem('epi:interview')).toBeNull();
+  expect(fetchMock.mock.calls.some(([url]) => url.includes('/solution?'))).toBe(false);
+  fireEvent.click(screen.getByRole('button', { name: 'Toggle problem list' }));
+  fireEvent.click(screen.getByRole('button', { name: /01. Count Bits/ }));
+  expect(editor.value).toBe('my learning draft');
+  sessionStorage.clear();
+});
+
+it('checks custom input outside scored submissions and discards a stale result on edit', async () => {
+  const editor = await loaded();
+  fireEvent.click(screen.getByText('Try a custom input'));
+  fetchMock.mockResolvedValueOnce(
+    json({ ...graded, cases: [{ passed: true, expected: '32', actual: '32' }] }),
+  );
+  fireEvent.click(screen.getByText('Check input'));
+  expect(await screen.findByText(/Observed 32/)).toBeTruthy();
+  expect(fetchMock.mock.calls.some(([url]) => url === '/api/submissions')).toBe(false);
+  fireEvent.change(editor, { target: { value: 'updated' } });
+  expect(screen.queryByText(/Observed 32/)).toBeNull();
+});

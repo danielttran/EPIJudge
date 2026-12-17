@@ -9,10 +9,10 @@ internal sealed record NativeCase(int Number, string Status, string? Actual, str
 internal static class NativeSubmissionRunner
 {
     internal static async Task<SubmissionResult> RunAsync(string root, string directory, string id,
-        Problem problem, string code, bool examplesOnly, string language, CancellationToken cancellation)
+        Problem problem, string code, bool examplesOnly, string language, CancellationToken cancellation, string[] selected)
     {
         var clock = Stopwatch.StartNew();
-        var tests = ProblemCatalog.LoadTests(root, problem.Id, examplesOnly);
+        var tests = ProblemCatalog.ParseTests(problem, selected);
         SubmissionResult Failure(string status, string? diagnostic) =>
             new(id, status, 0, tests.Count, clock.Elapsed.TotalMilliseconds, diagnostic, []);
         string Sanitize(string value) => value.Replace(directory, "submission");
@@ -21,9 +21,8 @@ internal static class NativeSubmissionRunner
             var native = new NativeProblemCatalog(root).Get(language, problem.Id);
             Directory.CreateDirectory(directory);
             Directory.CreateDirectory(Path.Combine(directory, "test_data"));
-            var lines = File.ReadLines(Path.Combine(root, "test_data", problem.Id + ".tsv"));
             await File.WriteAllLinesAsync(Path.Combine(directory, "test_data", problem.Id + ".tsv"),
-                examplesOnly ? lines.Take(4) : lines, cancellation);
+                selected, cancellation);
             await File.WriteAllTextAsync(Path.Combine(directory, "config.json"),
                 "{\"timeoutSeconds\":0,\"numFailedTestsBeforeStop\":0}", cancellation);
 

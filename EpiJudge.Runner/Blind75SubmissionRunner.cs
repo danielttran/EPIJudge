@@ -7,11 +7,11 @@ namespace EpiJudge.Runner;
 internal static class Blind75SubmissionRunner
 {
     internal static async Task<SubmissionResult> RunAsync(string root, string directory, string id,
-        Problem problem, Blind75Definition definition, string code, bool examplesOnly, string language, CancellationToken cancellation)
+        Problem problem, Blind75Definition definition, string code, bool examplesOnly, string language, CancellationToken cancellation, bool fixtures = false)
     {
         language = language switch { "js" => "javascript", "py" => "python", _ => language };
         var clock = Stopwatch.StartNew();
-        var tests = Blind75Catalog.LoadTests(root, problem.Id, examplesOnly);
+        var tests = Blind75Catalog.LoadTests(root, problem.Id, examplesOnly, fixtures);
         SubmissionResult Failure(string status, string? diagnostics) => new(id, status, 0, tests.Count, clock.Elapsed.TotalMilliseconds, diagnostics, []);
         string Sanitize(string diagnostic) => diagnostic.Replace(directory, "submission");
         if (!definition.Starters.TryGetValue(language, out var starter)) return Failure("Unsupported language", "Choose a supported programming language.");

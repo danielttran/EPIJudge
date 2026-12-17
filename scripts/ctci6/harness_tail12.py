@@ -17,9 +17,9 @@ def executeTail12(row):
     content=''.join(line+'\\n' for line in lines)
     with tempfile.TemporaryDirectory(prefix='epijudge-tail-') as directory:
         path=Path(directory)/'input.txt'
-        path.write_text(content,encoding='ascii')
+        path.write_bytes(content.encode('ascii'))
         actual=LastKLines(str(path),k)
-        preserved=path.is_file() and path.read_text(encoding='ascii')==content
+        preserved=path.is_file() and path.read_bytes()==content.encode('ascii')
         valid=type(actual) is list and all(type(line) is str for line in actual)
         return dict(actual=actual,mutationOk=preserved and valid)
 '''

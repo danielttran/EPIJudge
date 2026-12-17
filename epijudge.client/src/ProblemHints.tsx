@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { guidanceFor } from './problemGuidance';
 
 /** The parent keys this component by problem, so hints never leak across navigation. */
-export function ProblemHints({ problemId }: { problemId: string }) {
+export function ProblemHints({ problemId, onReveal }: { problemId: string; onReveal?(): void }) {
   const guidance = guidanceFor(problemId);
   const [revealed, setRevealed] = useState(0);
   const region = useRef<HTMLElement>(null);
@@ -44,7 +44,10 @@ export function ProblemHints({ problemId }: { problemId: string }) {
           <button
             type="button"
             className="secondary-button"
-            onClick={() => setRevealed((count) => Math.min(count + 1, guidance.hints.length))}
+            onClick={() => {
+              onReveal?.();
+              setRevealed((count) => Math.min(count + 1, guidance.hints.length));
+            }}
           >
             {revealed === 0 ? 'Reveal first hint' : 'Reveal next hint'}
           </button>

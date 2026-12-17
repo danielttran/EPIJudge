@@ -43,7 +43,7 @@ public sealed class SubmissionService(IAttemptStore store, ISubmissionRunner run
             }
             else
             {
-                result = CallableCodeCatalog.MapResult(executed, prepared) with { Id = attempt.Id };
+                result = CallableCodeCatalog.MapResult(executed, prepared) with { Id = attempt.Id, GradingVersion = GradingCases.Version(problem.Id) };
             }
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested)

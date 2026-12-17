@@ -7,16 +7,16 @@ namespace EpiJudge.Runner;
 public sealed record CaseResult(int Number, bool Passed, string? Input, string? Expected,
     string? Actual, string? Error, double ElapsedMs, bool Hidden);
 public sealed record SubmissionResult(string Id, string Status, int Passed, int Total,
-    double ElapsedMs, string? Diagnostics, IReadOnlyList<CaseResult> Cases);
+    double ElapsedMs, string? Diagnostics, IReadOnlyList<CaseResult> Cases, string? GradingVersion = null);
 internal sealed record ExecutionResult(JsonElement? Actual, string? Error, double ElapsedMs,
-    bool ValidationFailed = false, string? ValidationMessage = null);
+    bool ValidationFailed = false, string? ValidationMessage = null, bool ValidatorOnly = false);
 
 public interface ISubmissionRunner
 {
     Task<SubmissionResult?> RunAsync(Problem problem, string code, bool examplesOnly, string language, CancellationToken cancellation);
 }
 
-public sealed class SubmissionRunner(string repositoryRoot) : ISubmissionRunner
+public sealed class SubmissionRunner(string repositoryRoot, bool fixtures = false) : ISubmissionRunner
 {
     private readonly SemaphoreSlim gate = new(1, 1);
     private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNameCaseInsensitive = true };
@@ -25,7 +25,13 @@ public sealed class SubmissionRunner(string repositoryRoot) : ISubmissionRunner
     public Task<SubmissionResult?> RunAsync(Problem problem, string code, bool examplesOnly, CancellationToken cancellation) =>
         RunAsync(problem, code, examplesOnly, "csharp", cancellation);
 
-    public async Task<SubmissionResult?> RunAsync(Problem problem, string code, bool examplesOnly, string language, CancellationToken cancellation)
+    public Task<SubmissionResult?> RunAsync(Problem problem, string code, bool examplesOnly, string language, CancellationToken cancellation) =>
+        RunCore(problem, code, examplesOnly, language, cancellation, null);
+
+    public Task<SubmissionResult?> RunCustom(Problem problem, string code, string language, TestCase custom, CancellationToken cancellation) =>
+        RunCore(problem, code, true, language, cancellation, custom);
+
+    private async Task<SubmissionResult?> RunCore(Problem problem, string code, bool examplesOnly, string language, CancellationToken cancellation, TestCase? custom)
     {
         if (!await gate.WaitAsync(0, cancellation)) return null;
         var id = Guid.NewGuid().ToString("N");
@@ -34,16 +40,17 @@ public sealed class SubmissionRunner(string repositoryRoot) : ISubmissionRunner
         try
         {
             if (Blind75Catalog.Find(problem.Id) is { } blind)
-                return await Blind75SubmissionRunner.RunAsync(repositoryRoot, directory, id, problem, blind, code, examplesOnly, language, cancellation);
+                return await Blind75SubmissionRunner.RunAsync(repositoryRoot, directory, id, problem, blind, code, examplesOnly, language, cancellation, fixtures);
             if (InterviewCakeCatalog.Find(problem.Id) is { } cake)
-                return await InterviewCakeSubmissionRunner.RunAsync(repositoryRoot, directory, id, problem, cake, code, examplesOnly, language, cancellation);
+                return await InterviewCakeSubmissionRunner.RunAsync(repositoryRoot, directory, id, problem, cake, code, examplesOnly, language, cancellation, fixtures);
             if (CtciCatalog.Find(problem.Id) is { } ctci)
-                return await CtciStagingRunner.RunAsync(repositoryRoot, directory, id, ctci with { TestCount = problem.TestCount }, code, examplesOnly, language, cancellation, CallableCodeCatalog.LegacyFormat);
+                return await CtciStagingRunner.RunAsync(repositoryRoot, directory, id, ctci with { TestCount = problem.TestCount }, code, examplesOnly, language, cancellation, CallableCodeCatalog.LegacyFormat, fixtures);
+            var selected = GradingCases.Tsv(repositoryRoot, problem, examplesOnly, fixtures, custom);
             if (language is "cpp" or "java")
-                return await NativeSubmissionRunner.RunAsync(repositoryRoot, directory, id, problem, code, examplesOnly, language, cancellation);
+                return await NativeSubmissionRunner.RunAsync(repositoryRoot, directory, id, problem, code, examplesOnly, language, cancellation, selected);
             if (language is not ("csharp" or "javascript" or "js" or "python" or "py"))
                 return new(id, "Unsupported language", 0, 0, 0, "Choose a supported programming language.", []);
-            var tests = ProblemCatalog.LoadTests(repositoryRoot, problem.Id, examplesOnly);
+            var tests = ProblemCatalog.ParseTests(problem, selected);
             Directory.CreateDirectory(directory);
             var isJs = language.Equals("javascript", StringComparison.OrdinalIgnoreCase) ||
                        language.Equals("js", StringComparison.OrdinalIgnoreCase);
@@ -63,10 +70,11 @@ public sealed class SubmissionRunner(string repositoryRoot) : ISubmissionRunner
             }
             else if (isPy)
             {
+                await File.WriteAllLinesAsync(Path.Combine(directory, "selected.tsv"), selected, cancellation);
                 await File.WriteAllTextAsync(Path.Combine(directory, "solution.py"), code, cancellation);
                 await File.WriteAllTextAsync(Path.Combine(directory, "harness.py"), CreatePyHarness(problem, repositoryRoot, examplesOnly), cancellation);
                 var py = PythonLocator.FindPython();
-                execution = await ProcessHost.RunAsync(py, ["harness.py"], directory, null, PythonExecutionBudget(problem.Id), cancellation);
+                execution = await ProcessHost.RunAsync(py, ["-X", "utf8", "harness.py"], directory, null, PythonExecutionBudget(problem.Id), cancellation);
             }
             else
             {
@@ -84,10 +92,10 @@ public sealed class SubmissionRunner(string repositoryRoot) : ISubmissionRunner
 
             if (execution.TimedOut) return Result("Time limit exceeded", tests.Count, "Execution exceeded the time limit. Check for an infinite loop.");
             if (execution.OutputLimitExceeded) return Result("Output limit exceeded", tests.Count, "The process produced too much output.");
-            if (execution.ExitCode != 0) return Result("Runtime error", tests.Count, Sanitize(execution.Error));
+            if (execution.ExitCode != 0) return Result("Runtime error", tests.Count, examplesOnly ? Sanitize(execution.Error) : "Execution failed on a hidden case.");
             List<ExecutionResult>? values;
             try { values = JsonSerializer.Deserialize<List<ExecutionResult>>(execution.Output, JsonOptions); }
-            catch (JsonException) { return Result("Runtime error", tests.Count, "The submitted program exited without valid judge results: " + Sanitize(execution.Error)); }
+            catch (JsonException) { return Result("Runtime error", tests.Count, "The submitted program exited without valid judge results: " + (examplesOnly ? Sanitize(execution.Error) : "")); }
             if (values is null || values.Count != tests.Count)
                 return Result("Runtime error", tests.Count, "The submitted program did not finish every test case.");
 
@@ -97,8 +105,8 @@ public sealed class SubmissionRunner(string repositoryRoot) : ISubmissionRunner
             for (var i = 0; i < tests.Count; ++i)
             {
                 var value = values[i];
-                var correct = !value.ValidationFailed && value.Error is null && value.Actual is { } actual && Equal(tests[i].Expected, actual,
-                    problem.Unordered ? "nested" : problem.Comparison);
+                var correct = !value.ValidationFailed && value.Error is null && value.Actual is { } actual && EqualValues(tests[i].Expected, actual,
+                    problem.Unordered ? "nested" : problem.Comparison, problem.ResultType);
                 if (correct) ++passed;
                 runtimeError |= value.Error is not null;
                 // Hidden submissions return counts and a generic failure only; no case contents.
@@ -107,7 +115,7 @@ public sealed class SubmissionRunner(string repositoryRoot) : ISubmissionRunner
                     cases.Add(new(i + 1, correct,
                         hidden ? null : string.Join(", ", tests[i].Arguments.Select(argument => argument.GetRawText())),
                         hidden ? null : tests[i].Expected.GetRawText(),
-                        hidden ? null : value.Actual?.GetRawText(),
+                        hidden || value.ValidatorOnly ? null : value.Actual?.GetRawText(),
                         hidden ? value.Error is not null ? "Your code threw an exception on this hidden case."
                             : value.ValidationFailed ? "The result violates the problem contract on this hidden case." : null
                             : value.Error ?? value.ValidationMessage,
@@ -129,12 +137,21 @@ public sealed class SubmissionRunner(string repositoryRoot) : ISubmissionRunner
         }
     }
 
-    internal static bool Equal(JsonElement expected, JsonElement actual, string comparison)
+    internal static bool Equal(JsonElement expected, JsonElement actual, string comparison) =>
+        EqualValues(expected, actual, comparison, "");
+
+    private static bool EqualValues(JsonElement expected, JsonElement actual, string comparison, string type)
     {
         if (expected.ValueKind != actual.ValueKind) return false;
         if (expected.ValueKind == JsonValueKind.Number)
         {
-            if (expected.TryGetInt64(out long e) && actual.TryGetInt64(out long a)) return e == a;
+            if (type != "float" && expected.TryGetInt64(out long e))
+            {
+                if (actual.TryGetInt64(out long a)) return e == a;
+                // Numeric forms such as 1.0 may be equivalent. A relative tolerance
+                // would also accept fractional errors for large integral results.
+                return actual.TryGetDecimal(out var numeric) && numeric == e;
+            }
             double leftNumber = expected.GetDouble(), rightNumber = actual.GetDouble();
             return double.IsFinite(rightNumber) && Math.Abs(leftNumber-rightNumber) <= 1e-9*Math.Max(1, Math.Abs(leftNumber));
         }
@@ -142,10 +159,15 @@ public sealed class SubmissionRunner(string repositoryRoot) : ISubmissionRunner
         var left = expected.EnumerateArray().ToList();
         var right = actual.EnumerateArray().ToList();
         if (left.Count != right.Count) return false;
-        if (comparison == "ordered") return left.Select((item, i) => Equal(item, right[i], "ordered")).All(match => match);
+        // Even an integer-looking JSON token may be a floating-point answer
+        // (e.g. an odd-length prefix in Online Median).
+        var element = type.StartsWith("array(", StringComparison.Ordinal) ? type[6..^1] : "";
+        if (comparison == "ordered")
+            return left.Select((item, i) => EqualValues(item, right[i], "ordered",
+                type == "tuple(int, float)" && i == 1 ? "float" : element)).All(match => match);
         foreach (var item in left)
         {
-            var index = right.FindIndex(candidate => Equal(item, candidate, comparison == "nested" ? "nested" : "ordered"));
+            var index = right.FindIndex(candidate => EqualValues(item, candidate, comparison == "nested" ? "nested" : "ordered", element));
             if (index < 0) return false;
             right.RemoveAt(index);
         }
@@ -228,16 +250,16 @@ public sealed class SubmissionRunner(string repositoryRoot) : ISubmissionRunner
 
     // These original EPI wrappers deliberately perform 100,000 to 1,000,000
     // statistical trials per case, including validation outside the timed algorithm.
-    // Retain their full sample sizes while keeping ordinary Python submissions bounded.
+    // The full knapsack reference also visits millions of memoized states.
     internal static TimeSpan PythonExecutionBudget(string problemId) => TimeSpan.FromSeconds(problemId is
         "random_permutation" or "random_subset" or "online_sampling" or "offline_sampling" or
-        "nonuniform_random_number" or "uniform_random_number" ? 180 : 30);
+        "nonuniform_random_number" or "uniform_random_number" ? 180 :
+        problemId == "knapsack" ? 90 : 30);
 
     private static string CreatePyHarness(Problem problem, string repositoryRoot, bool examplesOnly)
     {
         var pySourceFile = problem.PySourceFile ?? $"{problem.Id}.py";
         var pyInvocation = problem.PyInvocation ?? problem.Id;
-        var limit = examplesOnly ? "[:3]" : "";
         var repoRootEscaped = repositoryRoot.Replace("\\", "/");
 
         return $$"""
@@ -306,7 +328,7 @@ public sealed class SubmissionRunner(string repositoryRoot) : ISubmissionRunner
                 print(json.dumps([{"actual": None, "error": err_msg, "validationFailed": False, "validationMessage": None, "elapsedMs": 0}]))
                 sys.exit(0)
 
-            tsv_path = Path("{{repoRootEscaped}}/test_data/{{problem.Id}}.tsv")
+            tsv_path = Path("selected.tsv")
             test_data = split_tsv_file(str(tsv_path))
             handler = GenericTestHandler(target_fn, comparator)
             handler.parse_signature(test_data[0])
@@ -322,8 +344,18 @@ public sealed class SubmissionRunner(string repositoryRoot) : ISubmissionRunner
                     return [serialize_val(x) for x in v]
                 return str(v)
 
+            compare = handler._assert_results_equal
+            def observe(expected, result):
+                global observed
+                if type(expected) in (int, bool) and type(result) in (bool, int, float) and type(result) != type(expected):
+                    raise TestFailure("Expected an exact integer or boolean of the declared type.")
+                compare(expected, result)
+                if type(result) in (bool, int, float, str):
+                    observed = result
+
+            handler._assert_results_equal = observe
             results = []
-            selected_rows = test_data[1:]{{limit}}
+            selected_rows = test_data[1:]
             for row in selected_rows:
                 t0 = time.perf_counter()
                 actual = None
@@ -333,11 +365,14 @@ public sealed class SubmissionRunner(string repositoryRoot) : ISubmissionRunner
 
                 try:
                     # GenericTestHandler handles conversion, comparison, and raises TestFailure
-                    test_out = handler.run_test(15, lambda m, *args: m, row[:-1])
-                    # If it passed without TestFailure, get expected value as actual
+                    # ProcessHost bounds the whole worker. Creating a thread pool per
+                    # row exhausts that budget on otherwise trivial 10,000-row suites.
+                    observed = None
+                    handler.run_test(0, lambda m, *args: m, row[:-1])
+                    # Structural validators can accept several equivalent witnesses.
                     expected_raw = row[-2] if not handler.expected_is_void() else "true"
                     try:
-                        actual = json.loads(expected_raw)
+                        actual = observed if observed is not None else json.loads(expected_raw)
                     except Exception:
                         actual = True
                     # EPI allows trailing nulls in level-order tree fixtures. Match
@@ -361,6 +396,7 @@ public sealed class SubmissionRunner(string repositoryRoot) : ISubmissionRunner
                 results.append({
                     "actual": actual,
                     "error": error,
+                    "validatorOnly": observed is None,
                     "validationFailed": validation_failed,
                     "validationMessage": validation_message,
                     "elapsedMs": dt

@@ -24,9 +24,10 @@ public sealed record CtciStagingDefinition(string Id, string Ref, string Title, 
             source.SolutionCode, source.Prefix, source.Suffix, references);
     }
 
-    public List<TestCase> Tests(string root, bool examplesOnly)
+    public List<TestCase> Tests(string root, bool examplesOnly, bool fixtures = false)
     {
         var path = Path.Combine(root, "ctci6", StagingDirectory, "cases", Id + ".json");
+        if (!fixtures && StagingDirectory == "") return GradingCases.JsonCases(path, Id, examplesOnly, false);
         using var document = JsonDocument.Parse(File.ReadAllText(path));
         var rows = document.RootElement.EnumerateArray().Select(row => new TestCase(
             row.GetProperty("arguments").EnumerateArray().Select(value => value.Clone()).ToArray(),

@@ -22,7 +22,7 @@ public sealed class PracticeRulesTests
     {
         yield return [null!]; yield return [Backup with { Version = 3 }];
         yield return [Backup with { Drafts = null! }]; yield return [Backup with { Attempts = null! }]; yield return [Backup with { SolvedIds = null! }];
-        yield return [Backup with { Drafts = new Draft[2001] }]; yield return [Backup with { Attempts = new SavedAttempt[100001] }];
+        yield return [Backup with { Drafts = new Draft[3001] }]; yield return [Backup with { Attempts = new SavedAttempt[100001] }];
         yield return [Backup with { SolvedIds = new string[1001] }]; yield return [Backup with { SolvedIds = ["unknown"] }];
         foreach (var draft in new Draft?[] { null, Draft with { ProblemId = "unknown" }, Draft with { ProblemId = null! },
             Draft with { Language = "rust" }, Draft with { Code = null! }, Draft with { Code = new string('x', 40001) },

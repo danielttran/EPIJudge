@@ -21,5 +21,6 @@ export type Progress = {
   problemId: string;
   status: 'solved' | 'attempted';
   acceptedLanguages: string[];
+  earlierVersion?: boolean;
 };
 export type CatalogEntry = { id: string };

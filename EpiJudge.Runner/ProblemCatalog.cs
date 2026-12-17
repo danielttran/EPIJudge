@@ -100,9 +100,12 @@ public sealed class ProblemCatalog
         if (CtciCatalog.Find(problemId) is not null)
             return CtciCatalog.LoadTests(repositoryRoot, problemId, examplesOnly);
         var problem = Curated.Concat(Additional).First(p => p.Id == problemId);
-        var lines = File.ReadLines(Path.Combine(repositoryRoot, "test_data", problemId + ".tsv")).Skip(1);
-        // Run uses a small visible slice of the real corpus. Submit uses every row.
-        if (examplesOnly) lines = lines.Take(3);
+        return ParseTests(problem, GradingCases.Tsv(repositoryRoot, problem, examplesOnly, false));
+    }
+
+    internal static List<TestCase> ParseTests(Problem problem, string[] selected)
+    {
+        var lines = selected.Skip(1);
         return lines.Select(line =>
         {
             var fields = line.Split('\t');

@@ -25,13 +25,12 @@ public static class InterviewCakeCatalog
         return all;
     }
     public static InterviewCakeDefinition? Find(string id) => Definitions.FirstOrDefault(d => d.Id == id);
-    public static List<TestCase> LoadTests(string root, string id, bool examplesOnly)
+    public static List<TestCase> LoadTests(string root, string id, bool examplesOnly, bool fixtures = false)
     {
-        if (Find(id) is null) throw new ArgumentException("Unknown Interview Cake problem.", nameof(id));
-        using var doc = JsonDocument.Parse(File.ReadAllText(Path.Combine(root, "interviewcake", "cases", id + ".json")));
-        var rows = doc.RootElement.EnumerateArray().Select(r => new TestCase(r.GetProperty("arguments").EnumerateArray().Select(v => v.Clone()).ToArray(), r.GetProperty("expected").Clone()));
-        return (examplesOnly ? rows.Take(3) : rows).ToList();
+        if (Find(id) is null) throw new ArgumentException("Unknown problem.", nameof(id));
+        return GradingCases.JsonCases(Path.Combine(root, "interviewcake", "cases", id + ".json"), id, examplesOnly, fixtures);
     }
+
     internal static string Harness(InterviewCakeDefinition definition, string language)
     {
         var file = language switch { "csharp" => "Harness.cs", "java" => "Harness.java", "cpp" => "harness.cpp", "python" => "harness.py", _ => "harness.js" };

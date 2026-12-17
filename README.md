@@ -1,8 +1,7 @@
 # EPI Practice
 
 A local practice website with separate collections for **218 EPI problems**,
-**Blind 75** in the exact [Crackr order](https://www.crackr.dev/blind75), and
-**41 Interview Cake coding tasks**. Solve problems in **C#, JavaScript, Python, C++17, or Java 21**
+**Blind 75** in the exact [Crackr order](https://www.crackr.dev/blind75), **41 Interview Cake coding tasks**, and **131 CtCI 6th Edition exercises**. The bank has **465 runnable exercises**. Solve problems in **C#, JavaScript, Python, C++17, or Java 21**
 using the browser editor, Run, and Submit.
 
 Every coding question has a **Solution** tab with complete implementations in C#, JavaScript, Python, C++ and Java,
@@ -16,6 +15,26 @@ The editor and Solution tab show the callable algorithm, with only the required
 data structures available in a collapsed, read-only reference. Judge drivers and
 test infrastructure stay outside the editor. Existing full-program drafts and
 backups keep their original format. See [displayed code and compatibility](workspace-code/README.md).
+
+## Practice tools
+
+Open **Practice tools** beside the Problem tab for notes, confidence, the review queue,
+combined filters and a 30- or 45-minute mock interview. Blind 75 keeps its collection
+ratings. Other ratings are provisional estimates of the reasoning and implementation
+effort. A mock selects an unseen or due problem from your filters, starts a separate
+scratch editor and hides hints, answers and history. Ending restores your learning draft.
+The scratch copy lasts for this browser tab. Submitted answers remain in History.
+
+**Run** checks three visible cases. **Submit** grades the complete versioned suite.
+A previously accepted solution keeps its history when the suite changes. Submit again
+to check it against the new cases. Count Bits, Parity, exact Palindrome and EPI Two Sum
+also accept a custom JSON argument array. Custom checks leave progress unchanged.
+
+The review queue advances independent successes through 1, 3, 7, 14 and 30 days,
+at most once per local day. An assisted or failed attempt comes back tomorrow.
+Viewing a hint or solution in the current session counts as assistance on the
+next learning submission. Notes and review data use the same local save, conflict
+recovery and backup system as drafts. See the [grading checks](TESTING.md#grading-suites).
 
 ## Start the website
 
@@ -57,7 +76,7 @@ accepted Submit. Browser recovery copies protect edits during connection issues.
 Open the problem list to export/import answers for another machine.
 
 The problem list has separate **EPI — 218 problems** and **Blind 75 — Crackr order**
-filters, plus **Interview Cake — 41 coding tasks**. Blind entries have `B01` through `B75` labels and independent IDs, drafts,
+filters, plus **Interview Cake — 41 coding tasks** and **CtCI — 131 exercises**. Blind entries have `B01` through `B75` labels and independent IDs, drafts,
 and history. Their original statements, examples, corpora, and 35 local SVGs run
 without LeetCode or external image requests. Similar EPI titles retain their
 existing contracts. See [Blind 75 contracts and validation](blind75/README.md) and

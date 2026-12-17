@@ -56,7 +56,7 @@ public sealed class Blind75CatalogTests
         {
             Assert.Equal(languages.Order(), definition.Starters.Keys.Order());
             var tests = Blind75Catalog.LoadTests(root, definition.Id, false);
-            Assert.Equal(definition.TestCount, tests.Count);
+            Assert.Equal(GradingCases.Count(Blind75Catalog.Problems.Single(p => p.Id == definition.Id)), tests.Count);
             Assert.True(tests.Count >= 15);
             Assert.NotEmpty(definition.Description);
             Assert.NotEmpty(definition.Constraints);

@@ -10,6 +10,8 @@ import { ProblemLibrary } from './ProblemLibrary';
 import { HistoryPanel } from './HistoryPanel';
 import { EmptyState } from './EmptyState';
 import { SolutionPanel } from './SolutionPanel';
+import { CustomCheck, Timer, TrainingPanel } from './TrainingPanel';
+import { rating, recordResult, resume, reviewFor, saveReview, type Interview } from './training';
 import { ProblemHints } from './ProblemHints';
 import { patternTags } from './problemGuidance';
 import { LanguageSelect } from './LanguageSelect';
@@ -72,18 +74,32 @@ function save(key: string, value: unknown) {
 export default function App() {
   const theme = useTheme();
   const route = useAppRoute();
-  const isLearn = route.section === 'learn';
+  const [interview, setInterview] = useState<Interview | null>(resume);
+  const [toolsOpen, setToolsOpen] = useState(false);
+  const [storageFailed, setStorageFailed] = useState(false);
+  useEffect(() => {
+    try {
+      if (interview) sessionStorage.setItem('epi:interview', JSON.stringify(interview));
+      else sessionStorage.removeItem('epi:interview');
+      setStorageFailed(false);
+    } catch {
+      setStorageFailed(true);
+    }
+  }, [interview]);
+  const isLearn = !interview && route.section === 'learn';
   const [libraryOpen, setLibraryOpen] = useState(false);
   const [resultsOpen, setResultsOpen] = useState(false);
   const libraryTrigger = useRef<HTMLButtonElement>(null);
-  const [language, setLanguage] = useState<string>(() => load('epi:language', 'csharp'));
+  const [language, setLanguage] = useState<string>(
+    () => interview?.language ?? load('epi:language', 'csharp'),
+  );
   const [solutionLanguage, setSolutionLanguage] = useState<string | null>(() => {
     const saved = load<unknown>('epi:solution-language', null);
     return LANGUAGES.some((item) => item.id === saved) ? (saved as string) : null;
   });
   const [problems, setProblems] = useState<Problem[]>([]);
   const [selected, setSelected] = useState(
-    () => appRoute().problemId || load('epi:selected', 'count_bits'),
+    () => interview?.id || appRoute().problemId || load('epi:selected', 'count_bits'),
   );
   const [libraryFilter, setLibraryFilter] = useState(() => load('epi:libraryFilter', ''));
   const practiceCatalog = useMemo(
@@ -114,17 +130,46 @@ export default function App() {
       .filter((p) => p.status === 'solved')
       .map((p) => p.problemId),
   );
-  const document = problem
-    ? practice.documentFor(
-        problem.id,
-        language,
-        getStarterCode(problem, language),
-        getStarterFormat(problem, language),
-      )
-    : { code: '', codeFormat: 'legacy-v1' as const };
+  const started = useRef(Date.now());
+  useEffect(() => {
+    started.current = Date.now();
+  }, [selected, language, !!interview]);
+  // Browsing a solution is read-only. Commit assistance with a graded attempt.
+  const viewed = useRef(new Set<string>());
+  const markAssisted = () => {
+    if (problem) viewed.current.add(problem.id);
+  };
+  useEffect(() => {
+    if (!interview && problemTab === 'solution' && !isLearn) markAssisted();
+  }, [problemTab, problem?.id, practice.ready, isLearn]);
+  function changeInterview(value: Interview | null) {
+    if (!interview || !value) {
+      setProblemTab('description');
+      setTab('results');
+      setResultsOpen(false);
+      if (!value) navigateApp(practiceHref(selected), true);
+    }
+    setInterview(value);
+  }
+  const document = interview
+    ? { code: interview.code, codeFormat: 'callable-v1' as const }
+    : problem
+      ? practice.documentFor(
+          problem.id,
+          language,
+          getStarterCode(problem, language),
+          getStarterFormat(problem, language),
+        )
+      : { code: '', codeFormat: 'legacy-v1' as const };
   const { code, codeFormat } = document;
-  const saveStatus = problem ? practice.status(problem.id, language) : 'Loading saved answer…';
-  const saveConflict = problem ? practice.conflict(problem.id, language) : undefined;
+  const saveStatus = interview
+    ? storageFailed
+      ? 'Keep this tab open'
+      : 'Scratch draft in this tab'
+    : problem
+      ? practice.status(problem.id, language)
+      : 'Loading saved answer…';
+  const saveConflict = !interview && problem ? practice.conflict(problem.id, language) : undefined;
 
   useEffect(() => {
     if (problem && !isLearn) save('epi:lastPractice', problem.id);
@@ -137,11 +182,16 @@ export default function App() {
   };
 
   useEffect(() => {
+    if (interview) {
+      if (route.section !== 'practice' || route.problemId !== interview.id || route.unknownPath)
+        navigateApp(practiceHref(interview.id), true);
+      return;
+    }
     if (route.section === 'practice' && route.problemId) setSelected(route.problemId);
     else if (route.section === 'practice' && readingLessonById(selected))
       setSelected(load('epi:lastPractice', 'count_bits'));
     else if (route.section === 'learn' && article) setSelected(article.id);
-  }, [route.section, route.problemId, article]);
+  }, [route.section, route.problemId, route.unknownPath, article, interview?.id]);
 
   useEffect(() => {
     // Old reading selections had no distinct route. Keep their stable IDs and
@@ -187,6 +237,13 @@ export default function App() {
       })
       .then((items) => {
         setProblems(items);
+        if (interview && !items.some((item) => item.id === interview.id)) {
+          const fallback = items[0]?.id ?? 'count_bits';
+          setInterview(null);
+          setSelected(fallback);
+          navigateApp(practiceHref(fallback), true);
+          return;
+        }
         if (
           !items.some((item) => item.id === selected) &&
           !readingLessonById(selected) &&
@@ -213,7 +270,8 @@ export default function App() {
   const history = useSubmissionHistory(problem?.id, language, practice.ready, historyVersion);
 
   const changeCode = (value: string) => {
-    if (problem) practice.edit(problem.id, language, value, codeFormat);
+    if (interview) changeInterview({ ...interview, code: value });
+    else if (problem) practice.edit(problem.id, language, value, codeFormat);
   };
   const storageAction = async (action: () => Promise<unknown>, message = '') => {
     try {
@@ -238,6 +296,33 @@ export default function App() {
       setActiveCase(0);
     },
     onCompleted: () => setHistoryVersion((value) => value + 1),
+    sessionId: interview?.start,
+    onGraded: (mode, status) => {
+      if (
+        mode === 'submit' &&
+        problem &&
+        [
+          'Accepted',
+          'Wrong answer',
+          'Runtime error',
+          'Time limit exceeded',
+          'Compilation error',
+        ].includes(status)
+      )
+        saveReview(
+          practice,
+          problem.id,
+          recordResult(
+            {
+              ...reviewFor(practice, problem.id),
+              assisted: !interview && viewed.current.has(problem.id),
+            },
+            status === 'Accepted',
+            language,
+            Math.floor((Date.now() - (interview?.start ?? started.current)) / 1000),
+          ),
+        );
+    },
     onRefreshError: (message) => setSyncWarning(message),
   });
   currentAttemptRef.current = () => {
@@ -279,61 +364,65 @@ export default function App() {
             <strong>{isLearn ? 'learn' : 'practice'}</strong>
           </span>
         </AppLink>
-        <nav className="section-navigation" aria-label="Main navigation">
-          <AppLink
-            href="/learn"
-            aria-current={isLearn ? 'page' : undefined}
-            aria-disabled={busy}
-            onClick={(event) => {
-              if (busy) event.preventDefault();
-            }}
-          >
-            Learn
-          </AppLink>
-          <AppLink
-            href={practiceHref(problem?.id ?? load('epi:lastPractice', 'count_bits'))}
-            aria-current={!isLearn ? 'page' : undefined}
-            aria-disabled={busy}
-            onClick={(event) => {
-              if (busy) event.preventDefault();
-            }}
-          >
-            Practice
-          </AppLink>
-        </nav>
-        {!route.unknownPath && (!isLearn || (article && libraryFilter.startsWith('plan:'))) && (
-          <>
-            <span className="topbar-rule" />
-            <button
-              ref={libraryTrigger}
-              className="library-toggle"
-              aria-label={isLearn ? 'Toggle study plan' : 'Toggle problem list'}
-              aria-expanded={libraryOpen}
-              aria-controls="problem-library"
-              onClick={() => setLibraryOpen(true)}
+        {!interview && (
+          <nav className="section-navigation" aria-label="Main navigation">
+            <AppLink
+              href="/learn"
+              aria-current={isLearn ? 'page' : undefined}
+              aria-disabled={busy}
+              onClick={(event) => {
+                if (busy) event.preventDefault();
+              }}
             >
-              <PanelLeft size={18} /> <span>{isLearn ? 'Study plan' : 'Problem list'}</span>
-            </button>
-            <div className="problem-stepping">
-              <button
-                className="icon-button"
-                aria-label={isLearn ? 'Previous study-plan item' : 'Previous problem'}
-                disabled={busy || navigationIndex <= 0}
-                onClick={() => selectEntry(navigation[navigationIndex - 1].id)}
-              >
-                <ChevronLeft size={18} />
-              </button>
-              <button
-                className="icon-button"
-                aria-label={isLearn ? 'Next study-plan item' : 'Next problem'}
-                disabled={busy || !navigation.length || navigationIndex === navigation.length - 1}
-                onClick={() => selectEntry(navigation[navigationIndex + 1].id)}
-              >
-                <ChevronRight size={18} />
-              </button>
-            </div>
-          </>
+              Learn
+            </AppLink>
+            <AppLink
+              href={practiceHref(problem?.id ?? load('epi:lastPractice', 'count_bits'))}
+              aria-current={!isLearn ? 'page' : undefined}
+              aria-disabled={busy}
+              onClick={(event) => {
+                if (busy) event.preventDefault();
+              }}
+            >
+              Practice
+            </AppLink>
+          </nav>
         )}
+        {!interview &&
+          !route.unknownPath &&
+          (!isLearn || (article && libraryFilter.startsWith('plan:'))) && (
+            <>
+              <span className="topbar-rule" />
+              <button
+                ref={libraryTrigger}
+                className="library-toggle"
+                aria-label={isLearn ? 'Toggle study plan' : 'Toggle problem list'}
+                aria-expanded={libraryOpen}
+                aria-controls="problem-library"
+                onClick={() => setLibraryOpen(true)}
+              >
+                <PanelLeft size={18} /> <span>{isLearn ? 'Study plan' : 'Problem list'}</span>
+              </button>
+              <div className="problem-stepping">
+                <button
+                  className="icon-button"
+                  aria-label={isLearn ? 'Previous study-plan item' : 'Previous problem'}
+                  disabled={busy || navigationIndex <= 0}
+                  onClick={() => selectEntry(navigation[navigationIndex - 1].id)}
+                >
+                  <ChevronLeft size={18} />
+                </button>
+                <button
+                  className="icon-button"
+                  aria-label={isLearn ? 'Next study-plan item' : 'Next problem'}
+                  disabled={busy || !navigation.length || navigationIndex === navigation.length - 1}
+                  onClick={() => selectEntry(navigation[navigationIndex + 1].id)}
+                >
+                  <ChevronRight size={18} />
+                </button>
+              </div>
+            </>
+          )}
         {!isLearn && !route.unknownPath && !lesson && (
           <div className="topbar-actions">
             <button
@@ -371,38 +460,57 @@ export default function App() {
       </header>
 
       <main className={'workspace' + (isLearn || route.unknownPath ? ' learn-workspace' : '')}>
-        <ProblemLibrary
-          open={libraryOpen && (!isLearn || libraryFilter.startsWith('plan:'))}
-          problems={problems}
-          selected={selected}
-          busy={busy}
-          practice={practice}
-          storageNotice={storageNotice}
-          filter={libraryFilter}
-          onFilterChange={(value) => {
-            setLibraryFilter(value);
-            save('epi:libraryFilter', value);
-          }}
-          onClose={() => {
-            setLibraryOpen(false);
-            libraryTrigger.current?.focus();
-          }}
-          onSelect={(id) => {
-            selectEntry(id);
-            setTab('results');
-          }}
-          onExport={() => storageAction(() => practice.exportAnswers(), 'Answers exported.')}
-          onImport={(file) =>
-            storageAction(async () => {
-              await practice.importAnswers(file);
-              setHistoryVersion((value) => value + 1);
-            }, 'Imported answers and history. Existing drafts were kept.')
-          }
-        />
+        {toolsOpen && problem && (
+          <TrainingPanel
+            problem={problem}
+            problems={problems}
+            practice={practice}
+            language={language}
+            interview={interview}
+            onInterview={changeInterview}
+            busy={busy}
+            onClose={() => setToolsOpen(false)}
+            onSelect={(id) => {
+              setProblemTab('description');
+              selectEntry(id);
+            }}
+          />
+        )}
+        {!interview && (
+          <ProblemLibrary
+            open={libraryOpen && (!isLearn || libraryFilter.startsWith('plan:'))}
+            problems={problems}
+            selected={selected}
+            busy={busy}
+            practice={practice}
+            storageNotice={storageNotice}
+            filter={libraryFilter}
+            onFilterChange={(value) => {
+              setLibraryFilter(value);
+              save('epi:libraryFilter', value);
+            }}
+            onClose={() => {
+              setLibraryOpen(false);
+              libraryTrigger.current?.focus();
+            }}
+            onSelect={(id) => {
+              selectEntry(id);
+              setTab('results');
+            }}
+            onExport={() => storageAction(() => practice.exportAnswers(), 'Answers exported.')}
+            onImport={(file) =>
+              storageAction(async () => {
+                await practice.importAnswers(file);
+                setHistoryVersion((value) => value + 1);
+              }, 'Imported answers and history. Existing drafts were kept.')
+            }
+          />
+        )}
 
-        {route.unknownPath ||
-        (isLearn && route.articleId && !article) ||
-        (!isLearn && route.problemId && problems.length > 0 && !problem) ? (
+        {!interview &&
+        (route.unknownPath ||
+          (isLearn && route.articleId && !article) ||
+          (!isLearn && route.problemId && problems.length > 0 && !problem)) ? (
           <section className="learn-empty" role="alert">
             <h1>{isLearn ? 'Article not found' : 'Page not found'}</h1>
             <p>This address does not identify an available local item.</p>
@@ -429,7 +537,11 @@ export default function App() {
                   role="tablist"
                   aria-label="Question content"
                   onKeyDown={(event) => {
-                    if (!problem || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key))
+                    if (
+                      interview ||
+                      !problem ||
+                      !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)
+                    )
                       return;
                     event.preventDefault();
                     const next =
@@ -458,24 +570,30 @@ export default function App() {
                   >
                     <FileCode2 size={16} /> Problem
                   </button>
-                  <button
-                    ref={solutionTab}
-                    id="solution-tab"
-                    role="tab"
-                    type="button"
-                    className="problem-content-tab"
-                    aria-selected={problemTab === 'solution'}
-                    aria-controls="solution-panel"
-                    tabIndex={problemTab === 'solution' ? 0 : -1}
-                    disabled={!problem}
-                    onClick={() => setProblemTab('solution')}
-                  >
-                    <Code2 size={16} /> Solution
-                  </button>
+                  {!interview && (
+                    <button
+                      ref={solutionTab}
+                      id="solution-tab"
+                      role="tab"
+                      type="button"
+                      className="problem-content-tab"
+                      aria-selected={problemTab === 'solution'}
+                      aria-controls="solution-panel"
+                      tabIndex={problemTab === 'solution' ? 0 : -1}
+                      disabled={!problem}
+                      onClick={() => setProblemTab('solution')}
+                    >
+                      <Code2 size={16} /> Solution
+                    </button>
+                  )}
                 </div>
-                <span className="muted">
-                  {collectionName(problem?.collection).toUpperCase()} COLLECTION
-                </span>
+                <button
+                  className="training-launch"
+                  disabled={!problem || !practice.ready || busy}
+                  onClick={() => setToolsOpen(true)}
+                >
+                  {interview ? <Timer session={interview} /> : 'Practice tools'}
+                </button>
               </div>
               <div
                 id="description-panel"
@@ -499,33 +617,41 @@ export default function App() {
                   </div>
                 ) : (
                   <article className="problem-description">
-                    <div className="breadcrumb">
-                      Practice <ChevronRight size={12} /> {problem.topic}
-                    </div>
+                    {!interview && (
+                      <div className="breadcrumb">
+                        Practice <ChevronRight size={12} /> {problem.topic}
+                      </div>
+                    )}
                     <h1>
                       {problemNumber(problem, problems.indexOf(problem))}. {problem.title}
                     </h1>
-                    <div className="problem-tags">
-                      <span className={'difficulty ' + problem.difficulty.toLowerCase()}>
-                        {problem.difficulty}
-                      </span>
-                      <span>{problem.topic}</span>
-                      {typeof problem.testCount === 'number' && (
-                        <span>{problem.testCount.toLocaleString()} test cases</span>
-                      )}
-                      {solved.has(problem.id) && (
-                        <span className="solved-tag">
-                          <Check size={12} /> Solved
+                    {!interview && (
+                      <div className="problem-tags">
+                        <span className={'difficulty ' + rating(problem).toLowerCase()}>
+                          {rating(problem)}
+                          {problem.collection !== 'blind75' ? ' · provisional' : ''}
                         </span>
-                      )}
-                      {!solved.has(problem.id) &&
-                        practice.progress[problem.id]?.status === 'attempted' && (
-                          <span className="attempted-tag">
-                            <Clock3 size={12} /> Attempted
+                        <span>{problem.topic}</span>
+                        {typeof problem.testCount === 'number' && (
+                          <span>{problem.testCount.toLocaleString()} test cases</span>
+                        )}
+                        {solved.has(problem.id) && (
+                          <span className="solved-tag">
+                            <Check size={12} />{' '}
+                            {practice.progress[problem.id]?.earlierVersion
+                              ? 'Solved on an earlier version'
+                              : 'Solved'}
                           </span>
                         )}
-                    </div>
-                    {patternTags(problem.id).length > 0 && (
+                        {!solved.has(problem.id) &&
+                          practice.progress[problem.id]?.status === 'attempted' && (
+                            <span className="attempted-tag">
+                              <Clock3 size={12} /> Attempted
+                            </span>
+                          )}
+                      </div>
+                    )}
+                    {!interview && patternTags(problem.id).length > 0 && (
                       <div
                         className="pattern-tags"
                         aria-label="Problem patterns"
@@ -540,7 +666,7 @@ export default function App() {
                       </div>
                     )}
                     <p className="description-copy">{problem.description}</p>
-                    {relatedArticles(problem.id).length > 0 && (
+                    {!interview && relatedArticles(problem.id).length > 0 && (
                       <nav className="related-reading" aria-label="Related reading">
                         <span>Related reading</span>
                         {relatedArticles(problem.id).map((reading) => (
@@ -556,7 +682,7 @@ export default function App() {
                         ))}
                       </nav>
                     )}
-                    {problem.sourceAttribution && (
+                    {!interview && problem.sourceAttribution && (
                       <p className="source-attribution">
                         {problem.sourceAttribution}{' '}
                         {problem.sourceUrl?.startsWith(
@@ -623,8 +749,9 @@ export default function App() {
                     <div className="practice-tip">
                       <FlaskConical size={18} />
                       <p>
-                        <strong>Make it work, then make it better.</strong>Run checks three visible
-                        cases. Submit checks the full problem corpus.
+                        <strong>Make it work, then make it better.</strong>Run checks{' '}
+                        {problem.visibleCount ?? 3} visible cases. Submit checks the full problem
+                        corpus.
                       </p>
                     </div>
                     <p className="attribution">
@@ -632,7 +759,22 @@ export default function App() {
                         ? 'Practice data from Elements of Programming Interviews Judge. For trusted local use.'
                         : `Original ${collectionName(problem.collection)} statements, test corpora, and local illustrations. For trusted local use.`}
                     </p>
-                    <ProblemHints key={problem.id} problemId={problem.id} />
+                    {!interview && (
+                      <>
+                        <CustomCheck
+                          key={'custom-' + problem.id}
+                          id={problem.id}
+                          code={code}
+                          codeFormat={codeFormat}
+                          language={language}
+                        />
+                        <ProblemHints
+                          key={problem.id}
+                          problemId={problem.id}
+                          onReveal={markAssisted}
+                        />
+                      </>
+                    )}
                   </article>
                 )}
               </div>
@@ -643,7 +785,7 @@ export default function App() {
                 className="problem-tab-panel"
                 hidden={problemTab !== 'solution'}
               >
-                {problem && problemTab === 'solution' && (
+                {!interview && problem && problemTab === 'solution' && (
                   <SolutionPanel
                     problemId={problem.id}
                     title={problem.title}
@@ -680,13 +822,16 @@ export default function App() {
                           confirm(
                             `Reset this problem to its ${currentLang.label} starter code? Your saved edits will be replaced.`,
                           )
-                        )
-                          practice.edit(
-                            problem.id,
-                            language,
-                            getStarterCode(problem, language),
-                            getStarterFormat(problem, language),
-                          );
+                        ) {
+                          if (interview) changeCode(getStarterCode(problem, language));
+                          else
+                            practice.edit(
+                              problem.id,
+                              language,
+                              getStarterCode(problem, language),
+                              getStarterFormat(problem, language),
+                            );
+                        }
                       }}
                     >
                       <RotateCcw size={15} />
@@ -698,14 +843,14 @@ export default function App() {
                   <LanguageSelect
                     value={language}
                     onChange={handleLanguageChange}
-                    disabled={busy || !practice.ready}
+                    disabled={!!interview || busy || !practice.ready}
                     label="Select programming language"
                   />
                   <select
                     className="code-format-select"
                     aria-label="Code format"
                     value={codeFormat}
-                    disabled={busy || !practice.ready || !problem}
+                    disabled={!!interview || busy || !practice.ready || !problem}
                     onChange={(event) => {
                       if (problem)
                         practice.edit(problem.id, language, code, event.target.value as CodeFormat);
@@ -791,7 +936,7 @@ export default function App() {
                     )}
                   >
                     <CodeEditor
-                      scope={problem?.id}
+                      scope={interview ? 'interview-' + interview.start : problem?.id}
                       codeFormat={codeFormat}
                       code={code}
                       onChange={changeCode}
@@ -826,15 +971,17 @@ export default function App() {
                   >
                     <Terminal size={15} /> Test results
                   </button>
-                  <button
-                    className={tab === 'history' ? 'active' : ''}
-                    onClick={() => {
-                      setTab('history');
-                      setResultsOpen(true);
-                    }}
-                  >
-                    <History size={15} /> History
-                  </button>
+                  {!interview && (
+                    <button
+                      className={tab === 'history' ? 'active' : ''}
+                      onClick={() => {
+                        setTab('history');
+                        setResultsOpen(true);
+                      }}
+                    >
+                      <History size={15} /> History
+                    </button>
+                  )}
                   <span className="results-caption">
                     {busy ? 'RUNNER ACTIVE' : 'READY WHEN YOU ARE'}
                   </span>
@@ -871,8 +1018,8 @@ export default function App() {
                       title={`Compiling and running your ${currentLang.shortLabel}…`}
                       text={
                         activeMode === 'submit'
-                          ? 'Checking the full EPI test file. This may take a few seconds.'
-                          : 'Checking 3 visible cases from the EPI test file.'
+                          ? 'Checking the full test suite. This may take a few seconds.'
+                          : 'Checking the visible cases.'
                       }
                     />
                   ) : error ? (
@@ -904,7 +1051,9 @@ export default function App() {
                             ) : (
                               <XCircle size={20} />
                             )}
-                            {result.status}
+                            {result.status === 'Accepted' && activeMode === 'run'
+                              ? 'Visible cases passed'
+                              : result.status}
                           </span>
                           <span className="pass-count">
                             {result.passed.toLocaleString()} / {result.total.toLocaleString()} cases
@@ -915,6 +1064,25 @@ export default function App() {
                           <Clock3 size={13} /> {result.elapsedMs.toFixed(1)} ms
                         </span>
                       </div>
+                      {activeMode === 'run' && (
+                        <p>
+                          Run checks the public examples. Submit checks the full suite and records a
+                          solve.
+                        </p>
+                      )}
+                      {!interview &&
+                        activeMode === 'submit' &&
+                        result.status === 'Wrong answer' &&
+                        problem && (
+                          <CustomCheck
+                            key={'retry-' + problem.id}
+                            id={problem.id}
+                            code={code}
+                            language={language}
+                            codeFormat={codeFormat}
+                            retry
+                          />
+                        )}
                       {result.diagnostics && (
                         <pre className="diagnostics">{result.diagnostics}</pre>
                       )}
@@ -954,8 +1122,7 @@ export default function App() {
                                   <code className={shownCase.passed ? '' : 'negative'}>
                                     {shownCase.error ||
                                       shownCase.actual ||
-                                      (shownCase.passed &&
-                                      (language === 'cpp' || language === 'java')
+                                      (shownCase.passed
                                         ? 'Accepted by the problem validator'
                                         : 'No output')}
                                   </code>

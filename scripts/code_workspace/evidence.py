@@ -288,8 +288,7 @@ def result_errors(row: dict, total: int, role: str) -> list[str]:
             errors.append(f"correct algorithm was {status!r} ({passed}/{total})")
     elif role == "starter":
         if status == "Accepted":
-            if passed != total:
-                errors.append("starter claims Accepted without full acceptance")
+            errors.append("unfinished starter earned acceptance")
         elif status in ("Wrong answer", "Runtime error"):
             if not isinstance(result.get("Cases"), list) or not result["Cases"]:
                 errors.append("starter did not reach a real judge case")
@@ -605,6 +604,7 @@ def harness_inventory(root: Path, entries: dict):
 
 def expected_fingerprints(root: Path, live: dict, entries: dict, harnesses: dict):
     expected = {}
+    additional = read_json(root / "EpiJudge.Runner/grading-cases.json")
     corpora = {}
     notes = {}
     for key, entry in entries.items():
@@ -629,7 +629,7 @@ def expected_fingerprints(root: Path, live: dict, entries: dict, harnesses: dict
             code = entry[role + "Code"]
             expected[(*key, role)] = {
                 "collection": record["collection"],
-                "testCount": count,
+                "testCount": count + len(additional[key[0]]["extra"]),
                 "codeSha256": digest_text(code),
                 "composedCodeSha256": digest_text(compose(entry, code)),
                 "notesSha256": notes[note_path],
@@ -1001,7 +1001,7 @@ def accept(root: Path):
         sum(row["testCount"] for row in live.values() if row["collection"] != "ctci6")
         == 2048335
         and summary["acceptedCaseEvaluations"]
-        == sum(row["testCount"] for row in live.values()),
+        == sum(expected[(*key, "solution")]["testCount"] for key in entries),
         "Original corpus must retain 2048335 evaluations and every new collection case must also pass",
     )
     require(

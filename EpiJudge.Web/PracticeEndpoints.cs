@@ -9,6 +9,17 @@ public static class PracticeEndpoints
     public static bool ValidLanguage(string? language) => language is "csharp" or "javascript" or "python" or "cpp" or "java";
     public static bool ValidCodeFormat(string? format) => format is "legacy-v1" or "callable-v1";
 
+    public static bool ValidReview(string? text)
+    {
+        if (text is not { Length: > 0 and <= 40000 }) return false;
+        try
+        {
+            using var doc = JsonDocument.Parse(text);
+            return doc.RootElement.ValueKind == JsonValueKind.Object;
+        }
+        catch (JsonException) { return false; }
+    }
+
     public static void MapPractice(this WebApplication app)
     {
         var group = app.MapGroup("/api/practice");
@@ -31,9 +42,9 @@ public static class PracticeEndpoints
         {
             var valid = language == "reading"
                 ? ReadingCatalog.ValidDocument(problemId, write.Code)
-                : catalog.Find(problemId) is not null && ValidLanguage(language) && write.Code is { Length: <= 40_000 };
+                : catalog.Find(problemId) is not null && (language == "review" ? ValidReview(write.Code) : ValidLanguage(language) && write.Code is { Length: <= 40_000 });
             if (!valid || write.Revision < 0 || !ValidCodeFormat(write.CodeFormat)
-                || language == "reading" && write.CodeFormat != "legacy-v1")
+                || language is "reading" or "review" && write.CodeFormat != "legacy-v1")
                 return Results.BadRequest(new { message = "Invalid problem, language, draft, or revision." });
             var result = store.SaveDraft(problemId, language, write);
             return result.Saved ? Results.Ok(result.Draft) : Results.Conflict(new

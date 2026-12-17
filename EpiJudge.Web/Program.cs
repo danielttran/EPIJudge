@@ -8,16 +8,7 @@ var targetUrl = builder.Configuration["urls"] ?? "http://localhost:5178";
 if (builder.Configuration["urls"] is null) builder.WebHost.UseUrls(targetUrl);
 builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = 200_000);
 
-if (builder.Environment.IsDevelopment())
-{
-    foreach (var url in targetUrl.Split(';', StringSplitOptions.RemoveEmptyEntries))
-    {
-        if (Uri.TryCreate(url.Replace("*", "127.0.0.1").Replace("+", "127.0.0.1"), UriKind.Absolute, out var uri))
-        {
-            await PortReclaimer.EnsurePortAvailableAsync(uri.Port);
-        }
-    }
-}
+// Let Kestrel report an occupied port. A listener is never proof of ownership.
 var repositoryRoot = ProblemCatalog.FindRepositoryRoot(builder.Environment.ContentRootPath);
 ToolchainConfiguration.ApplyLocalOverrides(repositoryRoot);
 builder.Services.AddSingleton<ProblemCatalog>();
@@ -133,7 +124,7 @@ app.MapGet("/api/problems", (ProblemCatalog catalog, string? lang) => catalog.Pr
             references = pair.Value.References,
             contract = CallableContractCatalog.Find(problem.Id, pair.Key)
         }),
-        problem.Examples, problem.TestCount
+        problem.Examples, TestCount = GradingCases.Count(problem), VisibleCount = GradingCases.Visible(problem.Id), GradingVersion = GradingCases.Version(problem.Id)
     };
 }));
 app.MapGet("/api/problems/{problemId}/solution", (string problemId, string? language, SolutionCatalog solutions) =>
@@ -155,6 +146,20 @@ app.MapGet("/api/problems/{problemId}/solution", (string problemId, string? lang
 });
 app.MapGet("/api/health", () => new { status = "ready", languages = new[] { "C#", "JavaScript", "Python", "C++", "Java" }, execution = "trusted-local-only" });
 app.MapPractice();
+app.MapPost("/api/practice/check", async (CustomRequest request, HttpContext http, ProblemCatalog catalog, SubmissionRunner runner) =>
+{
+    if (!app.Environment.IsDevelopment() || http.Request.Headers["X-EpiJudge-Client"] != "local-editor")
+        return Results.StatusCode(403);
+    if (catalog.Find(request.ProblemId ?? "") is not { } problem || !PracticeEndpoints.ValidLanguage(request.Language)
+        || !PracticeEndpoints.ValidCodeFormat(request.CodeFormat) || string.IsNullOrWhiteSpace(request.Code)
+        || request.Code.Length > 40000 || CustomCases.Parse(problem.Id, request.Input) is not { } custom)
+        return Results.BadRequest(new { message = "Check the argument array, range, order and code length." });
+    var prepared = CallableCodeCatalog.Prepare(problem.Id, request.Language!, request.Code, request.CodeFormat);
+    var result = await runner.RunCustom(problem, prepared.Code, request.Language!, custom, http.RequestAborted);
+    return result is null ? Results.Json(new { message = "Runner busy. Try again." }, statusCode: 429)
+        : Results.Ok(CallableCodeCatalog.MapResult(result, prepared));
+});
+
 app.MapPost("/api/submissions", async (SubmissionRequest request, HttpContext context,
     ProblemCatalog catalog, SubmissionService submissions) =>
 {
@@ -205,9 +210,19 @@ else
 {
     app.MapFallbackToFile("index.html");
 }
-app.Run();
+try
+{
+    app.Run();
+}
+catch (IOException ex) when (ex.InnerException is Microsoft.AspNetCore.Connections.AddressInUseException)
+{
+    Console.Error.WriteLine($"EPIJudge could not start on {targetUrl}. The port is occupied. Choose another port with --urls http://localhost:5180.");
+    Environment.ExitCode = 1;
+}
 
 public sealed record SubmissionRequest(string? ProblemId, string? Code, string? Mode, string? Language = "csharp",
     string? CodeFormat = "legacy-v1");
+
+public sealed record CustomRequest(string? ProblemId, string? Language, string? Code, string? CodeFormat, string? Input);
 
 public sealed record FormatRequest(string? Language, string? Code, string? CodeFormat);

@@ -127,7 +127,7 @@ if(args.Contains("boundaries")||walkthroughs)
         foreach(var path in Directory.GetDirectories(source).Where(p=>Path.GetFileName(p)!="__pycache__"))CopyDirectory(path,Path.Combine(destination,Path.GetFileName(path)));
     }
     if(selectedLanguage!="csharp")foreach(var folder in new[]{"epi_judge_cpp","epi_judge_java","epi_judge_python"})CopyDirectory(Path.Combine(root,folder),Path.Combine(temporaryRoot,folder));
-    var runner=new SubmissionRunner(temporaryRoot);
+    var runner=new SubmissionRunner(temporaryRoot, fixtures: true);
     try
     {
         foreach(var group in cases.Where(c=>chosen is null||chosen.Contains(c.ProblemId)).GroupBy(c=>c.ProblemId))
@@ -182,10 +182,11 @@ foreach(var language in languages.Where(l=>selectedLanguage is null||l==selected
         var prepared=PrepareCode(problem,language,code);
         result=await liveRunner.RunAsync(problem,prepared.Code,false,language,CancellationToken.None);
         if(result is not null)result=CallableCodeCatalog.MapResult(result,prepared);
+        var total = GradingCases.Count(problem);
         var successStatus=starters
-            ? result?.Status=="Accepted"&&result.Passed==problem.TestCount || result is {Status:"Wrong answer" or "Runtime error",Cases.Count:>0}
-            : result?.Status=="Accepted"&&result.Passed==problem.TestCount;
-        if(!successStatus||result?.Total!=problem.TestCount)failure=result?.Diagnostics??JsonSerializer.Serialize(result);
+            ? result is {Status:"Wrong answer" or "Runtime error",Cases.Count:>0} && result.Passed < total
+            : result?.Status=="Accepted"&&result.Passed==total;
+        if(!successStatus||result?.Total!=total)failure=result?.Diagnostics??JsonSerializer.Serialize(result);
     }
     catch(Exception ex){failure=ex.ToString();}
     var success=failure is null;if(!success)failures++;

@@ -6,6 +6,7 @@ namespace EpiJudge.Tests;
 public sealed class PythonHarnessTests
 {
     [Theory]
+    [InlineData("substring_match")]
     [InlineData("anagrams")]
     [InlineData("bst_from_preorder")]
     [InlineData("bst_from_sorted_array")]
@@ -16,7 +17,7 @@ public sealed class PythonHarnessTests
         var (header, row, correct, incorrect) = Scenario(problemId);
         File.WriteAllText(Path.Combine(repository.Root, "test_data", problemId + ".tsv"), header + "\n" + row + "\n");
         var problem = new ProblemCatalog().Find(problemId)!;
-        var runner = new SubmissionRunner(repository.Root);
+        var runner = new SubmissionRunner(repository.Root, fixtures: true);
 
         var accepted = await runner.RunAsync(problem, correct, false, "python", CancellationToken.None);
         Assert.NotNull(accepted);
@@ -31,8 +32,20 @@ public sealed class PythonHarnessTests
         Assert.Equal(1, rejected.Total);
     }
 
+    [Theory]
+    [InlineData("blind75_encode_and_decode_strings")]
+    [InlineData("blind75_serialize_and_deserialize_binary_tree")]
+    public async Task PythonCodecRoundTripsAcrossFreshProcesses(string id)
+    {
+        var root = ProblemCatalog.FindRepositoryRoot(AppContext.BaseDirectory);
+        var solution = File.ReadAllText(Path.Combine(root, "solutions", "python", id + ".py"));
+        var result = await new SubmissionRunner(root).RunAsync(new ProblemCatalog().Find(id)!, solution,
+            false, "python", CancellationToken.None);
+        Assert.Equal("Accepted", result?.Status);
+    }
+
     [Fact]
-    public void OnlyOriginalStatisticalCorporaReceiveTheLongerPythonProcessBudget()
+    public void OnlyMeasuredHeavyCorporaReceiveLongerPythonProcessBudgets()
     {
         var statistical = new HashSet<string>
         {
@@ -43,12 +56,17 @@ public sealed class PythonHarnessTests
         foreach (var problem in new ProblemCatalog().Problems)
         {
             var budget = (TimeSpan)method.Invoke(null, [problem.Id])!;
-            Assert.Equal(TimeSpan.FromSeconds(statistical.Contains(problem.Id) ? 180 : 30), budget);
+            Assert.Equal(TimeSpan.FromSeconds(statistical.Contains(problem.Id) ? 180 : problem.Id == "knapsack" ? 90 : 30), budget);
         }
     }
 
     private static (string Header, string Row, string Correct, string Incorrect) Scenario(string problemId) => problemId switch
     {
+        "substring_match" => (
+            "string\tstring\tint",
+            "\"\u03c0\u03bb\u03c0\"\t\"\u03bb\"\t1\tUTF-8 index",
+            "def rabin_karp(text, pattern): return text.find(pattern)",
+            "def rabin_karp(text, pattern): return text.encode().find(pattern.encode())"),
         "anagrams" => (
             "array(string)\tarray(array(string))",
             "[\"act\",\"cat\",\"gum\",\"mug\",\"sun\"]\t[[\"act\",\"cat\"],[\"gum\",\"mug\"]]\tunordered comparator regression",

@@ -71,6 +71,39 @@ The complete algorithm matrix runs on Linux. Windows build, native smoke and
 storage checks are covered by the existing Windows workflow. Run a fresh-checkout locked dependency install and
 build when changing generated content or build initialization.
 
+## Grading suites
+
+The original TSV and JSON files remain the base inventory. The embedded
+[case manifest](EpiJudge.Runner/grading-cases.json) selects Run rows by zero-based index
+and adds signed, overflow, case-sensitive and other reviewed boundary inputs after the
+original Submit rows. The current 608,461 base rows plus 357 additions yield 608,818
+graded cases per language. Python, Java and C++ receive the selected EPI rows in
+a per-run TSV. The isolated walkthrough and boundary audits opt out of the merge.
+
+After editing base corpora or boundary fixtures, run `python scripts/grading_cases.py`,
+review the generated diff, and rebuild. The suite version hashes the base content,
+selection and additional cases. Increment the version prefix in `GradingCases.Version`
+when changing validator semantics. Stale or incomplete corpora must fail closed.
+
+```powershell
+python scripts/grading_cases.py --check
+python scripts/test_grading_cases.py
+dotnet build EpiJudge.Web/EpiJudge.Web.csproj -c Release -p:ShouldRunNpmInstall=false
+foreach ($language in 'python','javascript','csharp','cpp','java') {
+    python scripts/verify_grading.py --dll EpiJudge.Web/bin/Release/net10.0/EpiJudge.Web.dll --language $language
+    if ($LASTEXITCODE) { throw "Grading failed for $language" }
+}
+```
+
+The HTTP checks start a private server with empty storage. Each pilot problem
+has a correct answer, an unfinished starter, a plausible wrong implementation and
+a handpicked custom input. The jobs check actual verdicts, visible and hidden
+data, history and grading versions. Full matrix CI requires every displayed
+solution to pass and every unfinished starter to fail after reaching real cases.
+Starter rejection alone cannot establish a validator's ability to catch subtle bugs.
+Keep the [review plan](GRADER-AND-PRACTICE-PLAN.md) as the baseline for additional
+negative controls, alternative valid outputs and specialist validators.
+
 ## Fast regression checks
 
 ```powershell

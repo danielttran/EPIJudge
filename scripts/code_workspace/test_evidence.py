@@ -176,9 +176,9 @@ class JudgeContractTests(unittest.TestCase):
             [],
         )
 
-    def test_accepted_starter_requires_full_corpus(self):
+    def test_accepted_starter_always_fails(self):
         self.assertTrue(evidence.result_errors(self.receipt(passed=2), 3, "starter"))
-        self.assertEqual(evidence.result_errors(self.receipt(), 3, "starter"), [])
+        self.assertTrue(evidence.result_errors(self.receipt(), 3, "starter"))
 
     def test_incorrect_algorithm_must_fail_a_real_case(self):
         for row in (

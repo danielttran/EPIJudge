@@ -9,11 +9,11 @@ public static class CtciStagingRunner
 {
     public static async Task<SubmissionResult> RunAsync(string root, string parentDirectory, string id,
         CtciStagingDefinition definition, string code, bool examplesOnly, string language,
-        CancellationToken cancellation, string? codeFormat = CallableCodeCatalog.CallableFormat)
+        CancellationToken cancellation, string? codeFormat = CallableCodeCatalog.CallableFormat, bool fixtures = false)
     {
         language = language switch { "js" => "javascript", "py" => "python", _ => language };
         var clock = Stopwatch.StartNew();
-        var tests = definition.Tests(root, examplesOnly);
+        var tests = definition.Tests(root, examplesOnly, fixtures);
         SubmissionResult Failure(string status, string? message) => new(id, status, 0, tests.Count, clock.Elapsed.TotalMilliseconds, message, []);
         if (!definition.Languages.TryGetValue(language, out var source)) return Failure("Unsupported language", "Choose a supported programming language.");
         if (!CallableCodeCatalog.ValidFormat(codeFormat)) return Failure("Invalid code format", "Choose a supported code format.");

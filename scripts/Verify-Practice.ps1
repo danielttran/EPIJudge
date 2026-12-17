@@ -78,7 +78,9 @@ try {
     Assert ($failed.status -eq 'Wrong answer') 'Real failed submission recorded'
     Assert (@((Api '/api/practice').progress | Where-Object problemId -eq count_bits)[0].status -eq 'attempted') 'Failed problem is attempted (orange)'
     $accepted=Api '/api/submissions' 'POST' @{problemId='count_bits';language='javascript';mode='submit';code=$correct}
-    Assert ($accepted.status -eq 'Accepted' -and $accepted.passed -eq 10001) 'Real accepted full submission recorded'
+    $baseCases = (Get-Content (Join-Path $root 'test_data/count_bits.tsv') | Measure-Object).Count - 1
+    $newCases = (Get-Content (Join-Path $root 'EpiJudge.Runner/grading-cases.json') -Raw | ConvertFrom-Json -AsHashtable).count_bits.extra.Count
+    Assert ($accepted.status -eq 'Accepted' -and $accepted.passed -eq ($baseCases + $newCases)) 'Real accepted full submission recorded'
     $null=Api '/api/submissions' 'POST' @{problemId='count_bits';language='javascript';mode='submit';code=$wrong}
     $progress=@((Api '/api/practice').progress | Where-Object problemId -eq count_bits)[0]
     Assert ($progress.status -eq 'solved' -and $progress.acceptedLanguages -contains 'javascript') 'Solved stays green after a later failure'

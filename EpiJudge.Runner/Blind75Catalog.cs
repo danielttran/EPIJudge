@@ -36,12 +36,10 @@ public static class Blind75Catalog
 
     public static Blind75Definition? Find(string id) => Definitions.FirstOrDefault(d => d.Id == id);
 
-    public static List<TestCase> LoadTests(string root, string id, bool examplesOnly)
+    public static List<TestCase> LoadTests(string root, string id, bool examplesOnly, bool fixtures = false)
     {
-        using var document = JsonDocument.Parse(File.ReadAllText(Path.Combine(root, "blind75", "cases", id + ".json")));
-        var rows = document.RootElement.EnumerateArray().Select(row => new TestCase(
-            row.GetProperty("arguments").EnumerateArray().Select(a => a.Clone()).ToArray(), row.GetProperty("expected").Clone()));
-        return (examplesOnly ? rows.Take(3) : rows).ToList();
+        if (Find(id) is null) throw new ArgumentException("Unknown problem.", nameof(id));
+        return GradingCases.JsonCases(Path.Combine(root, "blind75", "cases", id + ".json"), id, examplesOnly, fixtures);
     }
 
     internal static string Harness(Blind75Definition problem, string language)
